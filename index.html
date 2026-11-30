@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121417">
+  <title>毎日トレーニング</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- 今日（ホーム） -->
+  <section id="screen-home" class="screen tab-screen">
+    <p id="home-date" class="date"></p>
+    <div class="badges">
+      <span id="home-done-badge" class="badge good" hidden>今日は完了しました</span>
+      <span id="home-test-badge" class="badge" hidden>テストモード：休憩5秒</span>
+    </div>
+
+    <div id="rest-day" class="rest-day" hidden>
+      <p class="rest-day-title">今日は休養日</p>
+      <p class="rest-day-note">やる場合は「追加分」として記録されます</p>
+    </div>
+
+    <div class="card">
+      <div class="week-head">
+        <h2>今週</h2>
+        <p class="streak"><b id="home-streak">0</b>日連続</p>
+      </div>
+      <div id="home-week" class="week-dots"></div>
+    </div>
+
+    <div class="card">
+      <h2>今日のメニュー</h2>
+      <ul id="menu-list" class="menu-list"></ul>
+      <p id="menu-note" class="menu-note"></p>
+    </div>
+
+    <button id="btn-start" class="big-btn primary start-btn">開始</button>
+  </section>
+
+  <!-- 記録 -->
+  <section id="screen-records" class="screen tab-screen">
+    <h1>記録</h1>
+
+    <div class="card">
+      <div class="cal-head">
+        <button id="cal-prev" class="icon-btn" aria-label="前の月">‹</button>
+        <p id="cal-title" class="cal-title"></p>
+        <button id="cal-next" class="icon-btn" aria-label="次の月">›</button>
+      </div>
+      <div id="cal-grid" class="cal-grid"></div>
+      <div class="legend">
+        <span><i class="sw done"></i>完了</span>
+        <span><i class="sw partial"></i>途中</span>
+        <span><i class="sw sun"></i>休養日</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>週ごとの達成率（過去8週・月〜土の完了日）</h2>
+      <div id="week-bars" class="bars"></div>
+      <p id="bar-detail" class="bar-detail"></p>
+    </div>
+
+    <div class="card">
+      <h2>累計</h2>
+      <div class="totals">
+        <div><p class="t-val" id="total-reps">0</p><p class="t-cap">スクワット</p></div>
+        <div><p class="t-val" id="total-plank">0</p><p class="t-cap">プランク</p></div>
+        <div><p class="t-val" id="total-days">0</p><p class="t-cap">実施日数</p></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>履歴</h2>
+      <ul id="history" class="history"></ul>
+    </div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="screen-settings" class="screen tab-screen">
+    <h1>設定</h1>
+
+    <h2 class="section">メニュー</h2>
+    <div class="card list">
+      <div class="row">
+        <span>スクワット回数</span>
+        <div class="stepper" data-key="reps">
+          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
+          <output class="step-val"></output>
+          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
+        </div>
+      </div>
+      <div class="row">
+        <span>セット数</span>
+        <div class="stepper" data-key="sets">
+          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
+          <output class="step-val"></output>
+          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
+        </div>
+      </div>
+      <div class="row">
+        <span>プランク秒数</span>
+        <div class="stepper" data-key="plankSec">
+          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
+          <output class="step-val"></output>
+          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="section">休憩</h2>
+    <div class="card list">
+      <div class="row">
+        <span>セット間の休憩</span>
+        <div class="stepper" data-key="restSec">
+          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
+          <output class="step-val"></output>
+          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
+        </div>
+      </div>
+      <div class="row">
+        <span>プランク前の休憩</span>
+        <div class="stepper" data-key="restBeforePlankSec">
+          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
+          <output class="step-val"></output>
+          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
+        </div>
+      </div>
+    </div>
+    <p class="note">変えた値は次のトレーニングから反映されます。</p>
+
+    <h2 class="section">合図</h2>
+    <div class="card list">
+      <label class="row">
+        <span>音</span>
+        <input type="checkbox" id="set-sound" class="switch">
+      </label>
+      <label class="row">
+        <span>振動</span>
+        <input type="checkbox" id="set-vibrate" class="switch">
+      </label>
+      <div class="row">
+        <button id="btn-try-signal" class="text-btn">音と振動を試す</button>
+      </div>
+    </div>
+
+    <h2 class="section">動作確認</h2>
+    <div class="card list">
+      <label class="row">
+        <span>テストモード<br><small>休憩をすべて5秒にする</small></span>
+        <input type="checkbox" id="set-test" class="switch">
+      </label>
+    </div>
+
+    <h2 class="section">データ</h2>
+    <div class="card list">
+      <div class="row"><button id="btn-export" class="text-btn">記録を書き出す（バックアップ）</button></div>
+      <div class="row"><button id="btn-import" class="text-btn">バックアップから読み込む</button></div>
+      <div class="row"><button id="btn-clear" class="text-btn danger">記録をすべて消す</button></div>
+    </div>
+    <input type="file" id="import-file" accept="application/json,.json" hidden>
+    <p class="note">記録はこのスマホの中だけに保存されています。機種変更の前には書き出しておいてください。</p>
+  </section>
+
+  <!-- トレーニング中 -->
+  <section id="screen-training" class="screen" data-phase="prep">
+    <div class="t-top">
+      <button id="btn-pause" class="small-btn">一時停止</button>
+      <span id="t-test-badge" class="badge" hidden>テスト</span>
+      <button id="btn-abort" class="small-btn">中止</button>
+    </div>
+    <div class="t-main">
+      <p id="t-title" class="t-title"></p>
+      <p id="t-sub" class="t-sub"></p>
+      <p id="t-label" class="t-label"></p>
+      <p id="t-num" class="t-num"><span id="t-num-val">0</span><span class="t-sec">秒</span></p>
+    </div>
+    <div class="t-bottom">
+      <div class="progress"><div id="t-bar"></div></div>
+      <button id="btn-main" class="big-btn light"></button>
+    </div>
+  </section>
+
+  <!-- 完了 -->
+  <section id="screen-done" class="screen">
+    <div class="done-main">
+      <p class="done-title">おつかれさま！</p>
+      <p id="done-extra" class="badge" hidden>日曜の追加分</p>
+      <p class="done-label">今日の所要時間</p>
+      <p id="done-time" class="done-time"></p>
+      <ul id="done-detail" class="done-detail"></ul>
+      <div class="done-week">
+        <div class="week-head">
+          <p>今週の達成状況</p>
+          <p class="streak"><b id="done-streak">0</b>日連続</p>
+        </div>
+        <div id="done-week" class="week-dots on-color"></div>
+      </div>
+    </div>
+    <button id="btn-home" class="big-btn light">ホームへ</button>
+  </section>
+
+  <!-- 下のタブ -->
+  <nav id="tabbar">
+    <button data-tab="screen-home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>
+      今日
+    </button>
+    <button data-tab="screen-records">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>
+      記録
+    </button>
+    <button data-tab="screen-settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      設定
+    </button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
