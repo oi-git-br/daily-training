@@ -405,6 +405,23 @@ function beep(freq, dur, { at = 0, hold = 0.02, vol = 0.6 } = {}) {
   osc.stop(t0 + dur + 0.05);
 }
 
+// トレーニング中は、聞こえないほど小さい音を流し続ける。
+// 無音が続くとスマホが音の出口を休ませ、次の1音（残り3秒の「ピッ」）だけ遅れて鳴るため
+let keepAlive = null;
+function startKeepAlive() {
+  if (!settings.sound || !audioCtx || !audioCtx.createConstantSource || keepAlive) return;
+  keepAlive = audioCtx.createConstantSource();
+  keepAlive.offset.value = 0.0001;
+  keepAlive.connect(audioCtx.destination);
+  keepAlive.start();
+}
+function stopKeepAlive() {
+  if (!keepAlive) return;
+  try { keepAlive.stop(); } catch { /* すでに止まっている */ }
+  keepAlive.disconnect();
+  keepAlive = null;
+}
+
 function buzz(pattern) {
   if (settings.vibrate && navigator.vibrate) navigator.vibrate(pattern);
 }
@@ -420,8 +437,8 @@ function signal(kind) {
       beep(880, 0.12, { hold: 0.06 });
       buzz(60);
       break;
-    case 'end':   // 休憩の終了：長い「ピーーン」＋長く1回
-      beep(1319, 1.1, { hold: 0.7 });
+    case 'end':   // 準備・休憩が0秒になったとき：長い「ピーーー」＋長く1回
+      beep(1319, 1.5, { hold: 1.1 });
       buzz(700);
       break;
     case 'done':  // 全部完了：明るい上がる3音＋2回
@@ -484,6 +501,7 @@ function enterStep(idx, at) {
 
 function startTraining() {
   initAudio();
+  startKeepAlive();
   const now = Date.now();
   run = {
     steps: buildSteps(),
@@ -522,7 +540,7 @@ function tick() {
       ended = step;
       enterStep(run.idx + 1, endAt);
     }
-    if (ended) signal(ended.type === 'rest' ? 'end' : 'start');
+    if (ended) signal('end'); // 0秒の合図はいつも同じ長い音
 
     // 残り3秒は1秒ごとに「ピッ」
     const step = cur();
@@ -634,6 +652,7 @@ function stopRun() {
   clearInterval(timerId);
   timerId = null;
   run = null;
+  stopKeepAlive();
   unlockScreen();
 }
 
@@ -752,6 +771,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   if (run) {
     lockScreen();
+    if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
     tick();
   } else if ($('screen-home').classList.contains('active')) {
     renderHome();
