@@ -30,6 +30,7 @@
         <p class="streak"><b id="home-streak">0</b>日連続</p>
       </div>
       <div id="home-week" class="week-dots"></div>
+      <p id="home-next" class="next-goal" hidden></p>
     </div>
 
     <div class="card">
@@ -148,6 +149,18 @@
       </div>
     </div>
 
+    <h2 class="section">連続日数のお祝い</h2>
+    <div class="card ms-card">
+      <p class="ms-lead">連続日数がこの日数に届いた日に、完了画面でお祝いします。消すときは日数を押してください。</p>
+      <div id="ms-list" class="ms-list"></div>
+      <div class="ms-add">
+        <input id="ms-input" type="number" inputmode="numeric" min="2" max="999" placeholder="日数を入力" aria-label="お祝いする日数">
+        <button id="ms-add-btn" class="ms-add-btn">追加</button>
+      </div>
+      <p id="ms-msg" class="ms-msg" aria-live="polite"></p>
+      <div class="ms-try"><button id="btn-try-celebrate" class="text-btn">お祝いを見てみる</button></div>
+    </div>
+
     <h2 class="section">動作確認</h2>
     <div class="card list">
       <label class="row">
@@ -199,10 +212,23 @@
           <p class="streak"><b id="done-streak">0</b>日連続</p>
         </div>
         <div id="done-week" class="week-dots on-color"></div>
+        <p id="done-next" class="next-goal" hidden></p>
       </div>
     </div>
     <button id="btn-home" class="big-btn light">ホームへ</button>
   </section>
+
+  <!-- 連続日数のお祝い -->
+  <div id="celebrate" class="celebrate" role="dialog" aria-modal="true" aria-labelledby="cel-heading" hidden>
+    <canvas id="confetti" class="confetti"></canvas>
+    <div class="cel-card">
+      <p class="cel-kicker">おめでとう！</p>
+      <p id="cel-heading" class="cel-heading"><b id="cel-days">0</b><span>日連続</span></p>
+      <p class="cel-title">達成！</p>
+      <p id="cel-msg" class="cel-msg"></p>
+      <button id="cel-close" class="big-btn light cel-btn">やったね！</button>
+    </div>
+  </div>
 
   <!-- 下のタブ -->
   <nav id="tabbar">

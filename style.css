@@ -121,6 +121,8 @@ h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
 .dot.partial { background: var(--accent-soft); border-color: var(--accent); }
 .dot.today   { border: 4px solid #fff; }
 .dot-wrap.today { color: var(--text); font-weight: 700; }
+.next-goal { margin-top: 12px; font-size: 14px; color: var(--muted); }
+.next-goal b { color: var(--text); font-weight: 800; font-variant-numeric: tabular-nums; }
 
 .menu-list { list-style: none; font-size: 20px; }
 .menu-list li { display: flex; justify-content: space-between; padding: 5px 0; }
@@ -281,6 +283,53 @@ h2.section + .card { margin-top: 8px; }
 .text-btn.danger { color: #ff8787; }
 .note { margin: 8px 4px 0; font-size: 13px; color: var(--muted); }
 
+/* 連続日数のお祝い（設定） */
+.ms-card { padding: 14px 18px 4px; }
+.ms-lead { font-size: 14px; color: var(--muted); }
+.ms-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ms-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 12px 0 16px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.ms-chip span { font-size: 15px; font-weight: 700; opacity: .7; }
+.ms-empty { font-size: 14px; color: var(--muted); }
+.ms-add { display: flex; gap: 8px; margin-top: 14px; }
+.ms-add input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+}
+.ms-add input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ms-add-btn {
+  flex: none;
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+}
+.ms-msg { margin-top: 6px; font-size: 13px; color: #ff8787; }
+.ms-msg:empty { display: none; }
+.ms-try { margin-top: 12px; padding: 4px 0; border-top: 1px solid var(--line); }
+
 /* ===== 下のタブ ===== */
 #tabbar {
   position: fixed;
@@ -397,3 +446,51 @@ h2.section + .card { margin-top: 8px; }
 .week-dots.on-color .dot.done { background: #fff; border-color: #fff; }
 .week-dots.on-color .dot.partial { background: rgba(255,255,255,.35); border-color: #fff; }
 .week-dots.on-color .dot.today { border: 4px solid #fff; }
+.done-week .next-goal { margin-top: 10px; color: rgba(255,255,255,.85); }
+.done-week .next-goal b { color: #fff; }
+
+/* ===== 連続日数のお祝い ===== */
+.celebrate {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0,0,0,.6);
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cel-card {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  padding: 28px 22px 22px;
+  border-radius: 24px;
+  background: linear-gradient(160deg, #f76707, #d9480f);
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  animation: cel-pop .5s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.cel-kicker { font-size: 20px; font-weight: 800; letter-spacing: .1em; }
+.cel-heading { margin-top: 6px; line-height: 1; font-weight: 800; }
+.cel-heading b { font-size: 96px; font-variant-numeric: tabular-nums; }
+.cel-heading span { margin-left: 4px; font-size: 28px; }
+.cel-title { margin-top: 6px; font-size: 36px; font-weight: 800; }
+.cel-msg { margin-top: 10px; font-size: 16px; }
+.cel-btn { margin-top: 22px; min-height: 72px; font-size: 26px; }
+@keyframes cel-pop {
+  from { transform: scale(.6); opacity: 0; }
+  to   { transform: scale(1);  opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cel-card { animation: none; }
+}

@@ -13,7 +13,11 @@ const DEFAULTS = {
   sound: true,
   vibrate: true,
   testMode: false,        // 休憩をすべて5秒にする（動作確認用）
+  milestones: [3, 7, 14, 30, 50, 100], // 連続日数がこの日数に届いたらお祝いする
 };
+const MILESTONE_MIN = 2;
+const MILESTONE_MAX = 999;
+const MILESTONE_COUNT_MAX = 20;
 // 設定画面で変えられる範囲
 const LIMITS = {
   reps:               { min: 1,  max: 50,  step: 1, unit: '回' },
@@ -37,13 +41,31 @@ function clampSetting(key, value) {
   if (!Number.isFinite(v)) return DEFAULTS[key];
   return Math.min(L.max, Math.max(L.min, v));
 }
+// お祝いの日数：整数だけ、重複なし、小さい順、最大20個
+function cleanMilestones(list) {
+  const days = list
+    .map((x) => Math.round(Number(x)))
+    .filter((x) => Number.isFinite(x) && x >= MILESTONE_MIN && x <= MILESTONE_MAX);
+  return [...new Set(days)].sort((a, b) => a - b).slice(0, MILESTONE_COUNT_MAX);
+}
 function normalizeSettings(obj) {
-  const s = { ...DEFAULTS };
+  const s = { ...DEFAULTS, milestones: DEFAULTS.milestones.slice() };
   if (obj && typeof obj === 'object') {
     for (const k of Object.keys(LIMITS)) if (k in obj) s[k] = clampSetting(k, obj[k]);
     for (const k of ['sound', 'vibrate', 'testMode']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
+    if (Array.isArray(obj.milestones)) s.milestones = cleanMilestones(obj.milestones);
   }
   return s;
+}
+const nextMilestone = (streak) => settings.milestones.find((m) => m > streak);
+// 「次のお祝い：14日連続まで あと3日」。次がなければ空
+function nextGoalHTML(streak) {
+  const next = nextMilestone(streak);
+  return next ? `次のお祝い：<b>${next}日連続</b>まで あと<b>${next - streak}日</b>` : '';
+}
+function setNextGoal(el, streak) {
+  el.innerHTML = nextGoalHTML(streak);
+  el.hidden = !el.innerHTML;
 }
 function loadSettings() {
   try {
@@ -199,8 +221,10 @@ function renderHome() {
   $('home-done-badge').hidden = !(todayRec && todayRec.status === 'done');
   $('home-test-badge').hidden = !settings.testMode;
   $('rest-day').hidden = !isSunday;
-  $('home-streak').textContent = calcStreak(records, now);
+  const streak = calcStreak(records, now);
+  $('home-streak').textContent = streak;
   $('home-week').innerHTML = weekDotsHTML(records, now);
+  setNextGoal($('home-next'), streak);
 
   const s = settings;
   $('menu-list').innerHTML =
@@ -332,6 +356,33 @@ function renderSettings() {
   $('set-sound').checked = settings.sound;
   $('set-vibrate').checked = settings.vibrate;
   $('set-test').checked = settings.testMode;
+  renderMilestones();
+}
+
+function renderMilestones() {
+  const list = settings.milestones;
+  $('ms-list').innerHTML = list.length
+    ? list.map((d) => `<button class="ms-chip" data-day="${d}" aria-label="${d}日を消す">${d}日<span aria-hidden="true">×</span></button>`).join('')
+    : '<p class="ms-empty">お祝いする日数がありません</p>';
+}
+
+function addMilestone() {
+  const input = $('ms-input');
+  const v = Math.round(Number(input.value));
+  let msg = '';
+  if (!input.value.trim() || !Number.isFinite(v) || v < MILESTONE_MIN || v > MILESTONE_MAX) {
+    msg = `${MILESTONE_MIN}〜${MILESTONE_MAX}の数を入れてください`;
+  } else if (settings.milestones.includes(v)) {
+    msg = `${v}日はもう入っています`;
+  } else if (settings.milestones.length >= MILESTONE_COUNT_MAX) {
+    msg = `${MILESTONE_COUNT_MAX}個までです。先にどれかを消してください`;
+  } else {
+    settings.milestones = cleanMilestones([...settings.milestones, v]);
+    saveSettings();
+    renderMilestones();
+    input.value = '';
+  }
+  $('ms-msg').textContent = msg;
 }
 
 function exportBackup() {
@@ -446,6 +497,11 @@ function signal(kind) {
       beep(1319, 0.22, { at: 0.16, hold: 0.12 });
       beep(1568, 0.7, { at: 0.32, hold: 0.3 });
       buzz([200, 120, 200]);
+      break;
+    case 'milestone': // 連続日数のお祝い：上がる3音のあとに長い和音＋3回
+      [784, 1047, 1319].forEach((f, i) => beep(f, 0.2, { at: i * 0.13, hold: 0.1, vol: 0.5 }));
+      [1047, 1319, 1568].forEach((f) => beep(f, 1.8, { at: 0.42, hold: 1.0, vol: 0.28 }));
+      buzz([150, 80, 150, 80, 450]);
       break;
   }
 }
@@ -687,24 +743,106 @@ function abortTraining() {
 
 function finish(endAt) {
   const record = buildRecord('done', endAt);
+  const before = loadRecords()[record.date];
+  const firstDoneToday = !(before && before.status === 'done'); // 同じ日の2回目ではお祝いしない
   saveRecord(record);
   const totalSec = Math.round((endAt - run.startedAt.getTime()) / 1000);
   stopRun();
-  signal('done');
-  renderDone(record, totalSec);
+  const streak = renderDone(record, totalSec);
   show('screen-done');
   setThemeColor(PHASE_COLORS.done);
+  if (firstDoneToday && settings.milestones.includes(streak)) {
+    celebrate(streak);
+  } else {
+    signal('done');
+  }
 }
 
 function renderDone(record, totalSec) {
   const records = loadRecords();
+  const streak = calcStreak(records);
   $('done-time').textContent = fmtDuration(totalSec);
   $('done-extra').hidden = !record.extra;
   $('done-detail').innerHTML =
     record.squat.map((x, i) => `<li><span>スクワット ${i + 1}セット目</span><span>${x.reps}回・${x.sec}秒</span></li>`).join('') +
     `<li><span>プランク</span><span>${record.plank.sec}秒</span></li>`;
   $('done-week').innerHTML = weekDotsHTML(records);
-  $('done-streak').textContent = calcStreak(records);
+  $('done-streak').textContent = streak;
+  setNextGoal($('done-next'), streak);
+  return streak;
+}
+
+/* =========================================================
+   連続日数のお祝い（紙吹雪＋ファンファーレ）
+   ========================================================= */
+let confettiId = null;
+
+function celebrate(days) {
+  const next = nextMilestone(days);
+  $('cel-days').textContent = days;
+  $('cel-msg').textContent = next ? `次の目標は ${next}日連続です` : '設定したお祝いをすべて達成しました！';
+  $('celebrate').hidden = false;
+  signal('milestone');
+  startConfetti();
+}
+
+function closeCelebration() {
+  $('celebrate').hidden = true;
+  stopConfetti();
+}
+
+function startConfetti() {
+  stopConfetti();
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const canvas = $('confetti');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const colors = ['#f76707', '#fab005', '#ffffff', '#40c057', '#339af0', '#f06595'];
+  const pieces = Array.from({ length: 160 }, () => ({
+    x: Math.random() * w,
+    y: -20 - Math.random() * h * 0.6,
+    vx: (Math.random() - 0.5) * 2.4,
+    vy: 2 + Math.random() * 3,
+    size: 6 + Math.random() * 6,
+    rot: Math.random() * Math.PI,
+    spin: (Math.random() - 0.5) * 0.3,
+    color: colors[Math.floor(Math.random() * colors.length)],
+  }));
+  const start = performance.now();
+  const DURATION = 4500;
+
+  const frame = (t) => {
+    const elapsed = t - start;
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalAlpha = elapsed > DURATION - 800 ? Math.max(0, (DURATION - elapsed) / 800) : 1;
+    for (const p of pieces) {
+      p.x += p.vx + Math.sin((elapsed / 300) + p.rot) * 0.6;
+      p.y += p.vy;
+      p.rot += p.spin;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+      ctx.restore();
+    }
+    if (elapsed < DURATION) confettiId = requestAnimationFrame(frame);
+    else stopConfetti();
+  };
+  confettiId = requestAnimationFrame(frame);
+}
+
+function stopConfetti() {
+  if (confettiId) cancelAnimationFrame(confettiId);
+  confettiId = null;
+  const canvas = $('confetti');
+  canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
 }
 
 /* =========================================================
@@ -753,6 +891,26 @@ $('btn-try-signal').addEventListener('click', () => {
   initAudio();
   signal('end');
 });
+// お祝いの日数
+$('ms-list').addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-day]');
+  if (!chip) return;
+  settings.milestones = settings.milestones.filter((d) => d !== Number(chip.dataset.day));
+  saveSettings();
+  renderMilestones();
+  $('ms-msg').textContent = '';
+});
+$('ms-add-btn').addEventListener('click', addMilestone);
+$('ms-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); addMilestone(); }
+});
+$('btn-try-celebrate').addEventListener('click', () => {
+  initAudio();
+  const streak = calcStreak(loadRecords());
+  celebrate(nextMilestone(streak) || settings.milestones[settings.milestones.length - 1] || 7);
+});
+$('cel-close').addEventListener('click', closeCelebration);
+
 $('btn-export').addEventListener('click', exportBackup);
 $('btn-import').addEventListener('click', () => $('import-file').click());
 $('import-file').addEventListener('change', (e) => {
