@@ -31,6 +31,7 @@
       </div>
       <div id="home-week" class="week-dots"></div>
       <p id="home-next" class="next-goal" hidden></p>
+      <p id="home-best" class="next-goal best-line" hidden></p>
     </div>
 
     <div class="card">
@@ -73,6 +74,14 @@
         <div><p class="t-val" id="total-plank">0</p><p class="t-cap">プランク</p></div>
         <div><p class="t-val" id="total-days">0</p><p class="t-cap">実施日数</p></div>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="week-head">
+        <h2>メダル</h2>
+        <p id="best-note" class="best-note"></p>
+      </div>
+      <div id="medals" class="medals"></div>
     </div>
 
     <div class="card">
@@ -151,14 +160,17 @@
 
     <h2 class="section">連続日数のお祝い</h2>
     <div class="card ms-card">
-      <p class="ms-lead">連続日数がこの日数に届いた日に、完了画面でお祝いします。消すときは日数を押してください。</p>
+      <p class="ms-lead">連続日数がこの日数に届いた日に、完了画面でメダルを渡してお祝いします（7日からシルバー、30日からゴールド、100日からプラチナ）。消すときは日数を押してください。</p>
       <div id="ms-list" class="ms-list"></div>
       <div class="ms-add">
         <input id="ms-input" type="number" inputmode="numeric" min="2" max="999" placeholder="日数を入力" aria-label="お祝いする日数">
         <button id="ms-add-btn" class="ms-add-btn">追加</button>
       </div>
       <p id="ms-msg" class="ms-msg" aria-live="polite"></p>
-      <div class="ms-try"><button id="btn-try-celebrate" class="text-btn">お祝いを見てみる</button></div>
+      <div class="ms-try">
+        <button id="btn-try-celebrate" class="text-btn">お祝いを見てみる</button>
+        <p class="ms-try-note">押すたびに、次の日数のお祝いを表示します</p>
+      </div>
     </div>
 
     <h2 class="section">動作確認</h2>
@@ -213,6 +225,7 @@
         </div>
         <div id="done-week" class="week-dots on-color"></div>
         <p id="done-next" class="next-goal" hidden></p>
+        <p id="done-best" class="next-goal best-line" hidden></p>
       </div>
     </div>
     <button id="btn-home" class="big-btn light">ホームへ</button>
@@ -221,12 +234,18 @@
   <!-- 連続日数のお祝い -->
   <div id="celebrate" class="celebrate" role="dialog" aria-modal="true" aria-labelledby="cel-heading" hidden>
     <canvas id="confetti" class="confetti"></canvas>
-    <div class="cel-card">
-      <p class="cel-kicker">おめでとう！</p>
-      <p id="cel-heading" class="cel-heading"><b id="cel-days">0</b><span>日連続</span></p>
-      <p class="cel-title">達成！</p>
+    <div id="cel-card" class="cel-card">
+      <p id="cel-kicker" class="cel-kicker">おめでとう！</p>
+      <div id="cel-medal" class="cel-medal"></div>
+      <p id="cel-heading" class="cel-heading"><b id="cel-days">0</b>日連続 達成！</p>
+      <p id="cel-tag" class="cel-tag"></p>
       <p id="cel-msg" class="cel-msg"></p>
-      <button id="cel-close" class="big-btn light cel-btn">やったね！</button>
+      <div class="cel-totals-wrap">
+        <p class="cel-totals-title">これまでの合計</p>
+        <div id="cel-totals" class="cel-totals"></div>
+      </div>
+      <p id="cel-next" class="cel-next"></p>
+      <button id="cel-close" class="big-btn primary cel-btn">やったね！</button>
     </div>
   </div>
 

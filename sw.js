@@ -1,7 +1,7 @@
 // オフラインでも起動できるように、アプリのファイルをスマホに保存しておく。
 // 電波があるときは最新版を取りに行き（3秒で返事がなければ保存版を使う）、
 // 機内モードなどで取れないときは保存しておいたものを使う。
-const CACHE = 'daily-training-v3';
+const CACHE = 'daily-training-v4';
 const FILES = [
   './',
   './index.html',
@@ -45,7 +45,9 @@ self.addEventListener('fetch', (e) => {
     if (!cached) {
       return net.catch(() => caches.match('./index.html'));
     }
+    // サイトがエラー（404・500など）を返したときも、保存版で起動する
+    const fresh = net.then((res) => (res.ok ? res : cached), () => cached);
     const timeout = new Promise((resolve) => setTimeout(() => resolve(cached), 3000));
-    return Promise.race([net.catch(() => cached), timeout]);
+    return Promise.race([fresh, timeout]);
   })());
 });

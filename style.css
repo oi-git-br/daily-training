@@ -448,8 +448,66 @@ h2.section + .card { margin-top: 8px; }
 .week-dots.on-color .dot.today { border: 4px solid #fff; }
 .done-week .next-goal { margin-top: 10px; color: rgba(255,255,255,.85); }
 .done-week .next-goal b { color: #fff; }
+.next-goal + .best-line { margin-top: 4px; }
 
-/* ===== 連続日数のお祝い ===== */
+/* ===== メダル ===== */
+.medal {
+  --m-hi: #f6caa2; --m-base: #c8803f; --m-lo: #7f4518; --m-ink: #3d2208;
+  --r: #1c7ed6; --r2: #ffffff;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+.medal.silver   { --m-hi: #ffffff; --m-base: #c3cbd3; --m-lo: #76808b; --m-ink: #23282e; }
+.medal.gold     { --m-hi: #fff6c2; --m-base: #f2c218; --m-lo: #a37504; --m-ink: #453000; --r: #e03131; }
+.medal.platinum { --m-hi: #ffffff; --m-base: #bfeff8; --m-lo: #5f9fbe; --m-ink: #0e3243; --r: #7048e8; }
+.medal.best     { --m-hi: #ffd0a8; --m-base: #ff6b4a; --m-lo: #b8261b; --m-ink: #ffffff; --r: #e03131; --r2: #ffd43b; }
+.medal .ribbon {
+  width: 64px;
+  height: 40px;
+  background: linear-gradient(90deg, var(--r) 0 38%, var(--r2) 38% 62%, var(--r) 62%);
+  clip-path: polygon(0 0, 100% 0, 72% 100%, 28% 100%);
+}
+.medal .disc {
+  position: relative;
+  overflow: hidden;
+  width: 112px;
+  height: 112px;
+  margin-top: -12px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 32% 28%, var(--m-hi) 0, var(--m-base) 55%, var(--m-lo) 100%);
+  box-shadow: inset 0 0 0 5px rgba(255,255,255,.35), inset 0 0 0 8px rgba(0,0,0,.12), 0 8px 20px rgba(0,0,0,.4);
+  color: var(--m-ink);
+}
+.medal .disc b { font-size: 40px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.medal .disc small { margin: 12px 0 0 1px; font-size: 15px; font-weight: 800; }
+.medal.sm .ribbon { width: 34px; height: 22px; }
+.medal.sm .disc {
+  width: 56px;
+  height: 56px;
+  margin-top: -6px;
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,.35), 0 3px 8px rgba(0,0,0,.35);
+}
+.medal.sm .disc b { font-size: 20px; }
+.medal.sm .disc small { margin-top: 6px; font-size: 10px; }
+
+/* 記録画面のメダルの棚 */
+.best-note { font-size: 13px; color: var(--muted); }
+.best-note b { color: var(--text); font-size: 15px; font-weight: 800; }
+.medals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 14px 6px;
+  margin-top: 12px;
+}
+.medal-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.medal-item .m-sub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.medal-item.locked .medal { filter: grayscale(1); opacity: .3; }
+
+/* ===== お祝い ===== */
 .celebrate {
   position: fixed;
   inset: 0;
@@ -457,11 +515,12 @@ h2.section + .card { margin-top: 8px; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: rgba(0,0,0,.6);
+  padding: 20px;
+  background: rgba(0,0,0,.65);
+  overflow-y: auto;
 }
 .confetti {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 1;
   width: 100%;
@@ -469,28 +528,68 @@ h2.section + .card { margin-top: 8px; }
   pointer-events: none;
 }
 .cel-card {
+  --glow: rgba(247,103,7,.45);
   position: relative;
   width: 100%;
-  max-width: 340px;
-  padding: 28px 22px 22px;
+  max-width: 350px;
+  margin: auto;
+  padding: 20px 20px 18px;
+  border: 1px solid rgba(255,255,255,.1);
   border-radius: 24px;
-  background: linear-gradient(160deg, #f76707, #d9480f);
+  background: radial-gradient(120% 55% at 50% 0%, var(--glow), transparent 70%), var(--surface);
   color: #fff;
   text-align: center;
-  box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  box-shadow: 0 20px 60px rgba(0,0,0,.55);
   animation: cel-pop .5s cubic-bezier(.2, 1.4, .4, 1) both;
 }
-.cel-kicker { font-size: 20px; font-weight: 800; letter-spacing: .1em; }
-.cel-heading { margin-top: 6px; line-height: 1; font-weight: 800; }
-.cel-heading b { font-size: 96px; font-variant-numeric: tabular-nums; }
-.cel-heading span { margin-left: 4px; font-size: 28px; }
-.cel-title { margin-top: 6px; font-size: 36px; font-weight: 800; }
-.cel-msg { margin-top: 10px; font-size: 16px; }
-.cel-btn { margin-top: 22px; min-height: 72px; font-size: 26px; }
+.cel-card.bronze   { --glow: rgba(200,128,63,.55); }
+.cel-card.silver   { --glow: rgba(195,203,211,.45); }
+.cel-card.gold     { --glow: rgba(242,194,24,.55); }
+.cel-card.platinum { --glow: rgba(140,225,250,.55); }
+.cel-card.best     { --glow: rgba(255,107,74,.55); }
+.cel-kicker { font-size: 18px; font-weight: 800; letter-spacing: .1em; }
+.cel-medal { margin-top: 6px; }
+.cel-medal .medal { animation: medal-in .7s .15s cubic-bezier(.2, 1.5, .4, 1) both; }
+.cel-medal .disc::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.7) 50%, transparent 65%);
+  transform: translateX(-130%);
+  animation: shine 2.6s .9s ease-in-out infinite;
+}
+.cel-heading { margin-top: 10px; font-size: 24px; font-weight: 800; line-height: 1.2; }
+.cel-heading b { margin-right: 2px; font-size: 34px; font-variant-numeric: tabular-nums; }
+.cel-tag {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.14);
+  font-size: 14px;
+  font-weight: 700;
+}
+.cel-msg { margin-top: 8px; font-size: 15px; white-space: pre-line; }
+.cel-totals-wrap { margin-top: 14px; padding: 8px 6px 10px; border-radius: 14px; background: rgba(0,0,0,.28); }
+.cel-totals-title { font-size: 12px; color: var(--muted); }
+.cel-totals { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 2px; }
+.cel-totals b { display: block; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cel-totals small { font-size: 11px; color: var(--muted); }
+.cel-next { margin-top: 12px; font-size: 14px; font-weight: 700; color: #ffd8a8; }
+.cel-btn { margin-top: 16px; min-height: 68px; font-size: 24px; }
 @keyframes cel-pop {
   from { transform: scale(.6); opacity: 0; }
   to   { transform: scale(1);  opacity: 1; }
 }
+@keyframes medal-in {
+  from { transform: scale(.3) rotate(-25deg); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+@keyframes shine {
+  0%       { transform: translateX(-130%); }
+  45%, 100% { transform: translateX(130%); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .cel-card { animation: none; }
+  .cel-card, .cel-medal .medal { animation: none; }
+  .cel-medal .disc::after { display: none; }
 }

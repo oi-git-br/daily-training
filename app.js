@@ -29,6 +29,11 @@ const LIMITS = {
 const TEST_REST_SEC = 5;
 const SQUAT_EST_SEC = 30;   // 所要時間の目安と進み具合バーに使うスクワット1セットの目安
 const TAP_GUARD_MS = 800;   // 画面が切り替わった直後の押し間違いを防ぐ
+const COUNTDOWN_SEC = 5;    // 残り何秒から1秒ごとに「ピッ」を鳴らすか
+// 合図の音は少し前に予約し、音の時計で正確な時刻に鳴らす（1秒の間隔がずれないように）
+const CUE_LOOKAHEAD_MS = 150;
+const TICK_MS = 50;
+const WARMUP_MS = 700;      // 開始を押してから、スマホの音が鳴る準備ができるまで待つ
 const SETTINGS_KEY = 'training.settings';
 const RECORDS_KEY = 'training.records';
 
@@ -176,6 +181,70 @@ function calcStreak(records, today = new Date()) {
   return count;
 }
 
+// これまでの連続の記録を古い日から数え直す（calcStreak と同じ数え方）。
+//   best     … いちばん長かった連続日数（今続いている分も含む）
+//   pastBest … 今続いている分を除いた、これまでの最高（自己ベスト更新の判定に使う）
+//   current  … 今の連続日数
+//   reached  … n日連続に初めて届いた日（メダルを取った日）
+function streakHistory(records, today = new Date()) {
+  const h = { best: 0, pastBest: 0, current: 0, reached: {} };
+  const dates = Object.keys(records).sort();
+  if (dates.length === 0) return h;
+  const end = startOfDay(today);
+  const todayKey = ymd(end);
+  let count = 0;
+  for (let d = parseYmd(dates[0]); d <= end; d = addDays(d, 1)) {
+    const key = ymd(d);
+    const r = records[key];
+    if (r && r.status === 'done') {
+      count++;
+      if (!h.reached[count]) h.reached[count] = key;
+    } else if (d.getDay() !== 0 && key !== todayKey) {
+      h.pastBest = Math.max(h.pastBest, count);
+      count = 0;
+    }
+  }
+  h.current = count;
+  h.best = Math.max(h.pastBest, count);
+  return h;
+}
+
+// スクワットの総回数・プランクの合計秒数・実施日数
+function calcTotals(records) {
+  const t = { reps: 0, plankSec: 0, days: 0 };
+  for (const r of Object.values(records)) {
+    t.days++;
+    r.squat.forEach((s) => { t.reps += s.reps || 0; });
+    t.plankSec += (r.plank && r.plank.sec) || 0;
+  }
+  return t;
+}
+function fmtPlankTotal(sec) {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return h > 0 ? `${h}時間${m}分` : m > 0 ? `${m}分` : `${sec}秒`;
+}
+
+// メダルの色：日数が大きいほど豪華に
+const MEDALS = [
+  { min: 100, cls: 'platinum', name: 'プラチナ', msg: 'ここまで続く人はなかなかいません！' },
+  { min: 30,  cls: 'gold',     name: 'ゴールド', msg: 'すっかり習慣になりました。すごい！' },
+  { min: 7,   cls: 'silver',   name: 'シルバー', msg: '習慣になってきました！この調子！' },
+  { min: 0,   cls: 'bronze',   name: 'ブロンズ', msg: 'いいスタートです。この調子で！' },
+];
+const medalOf = (days) => MEDALS.find((m) => days >= m.min);
+
+// 自己ベストの一言（ホーム・完了画面）。前の連続が短いうちは出さない
+function bestLineHTML(hist) {
+  if (hist.pastBest < 3) return '';
+  if (hist.current > hist.pastBest) return `<b>自己ベスト更新中！</b>（これまでの最高 ${hist.pastBest}日）`;
+  return `自己ベスト <b>${hist.pastBest}日</b>・あと<b>${hist.pastBest - hist.current + 1}日</b>で更新`;
+}
+function setBestLine(el, hist) {
+  el.innerHTML = bestLineHTML(hist);
+  el.hidden = !el.innerHTML;
+}
+
 // 今週の月〜土の丸（完了＝塗りつぶし、途中＝うすく、未実施＝空、今日＝太い枠）
 function weekDotsHTML(records, today = new Date()) {
   const mon = mondayOf(today);
@@ -225,6 +294,7 @@ function renderHome() {
   $('home-streak').textContent = streak;
   $('home-week').innerHTML = weekDotsHTML(records, now);
   setNextGoal($('home-next'), streak);
+  setBestLine($('home-best'), streakHistory(records, now));
 
   const s = settings;
   $('menu-list').innerHTML =
@@ -246,6 +316,7 @@ function renderRecords() {
   renderCalendar(records);
   renderWeekBars(records);
   renderTotals(records);
+  renderMedalShelf(records);
   renderHistory(records);
 }
 
@@ -313,19 +384,31 @@ function renderWeekBars(records) {
 }
 
 function renderTotals(records) {
-  let reps = 0;
-  let plank = 0;
-  let days = 0;
-  for (const r of Object.values(records)) {
-    days++;
-    r.squat.forEach((s) => { reps += s.reps || 0; });
-    plank += (r.plank && r.plank.sec) || 0;
+  const t = calcTotals(records);
+  $('total-reps').textContent = `${t.reps.toLocaleString('ja-JP')}回`;
+  $('total-plank').textContent = fmtPlankTotal(t.plankSec);
+  $('total-days').textContent = `${t.days}日`;
+}
+
+// メダルの棚：設定したお祝いの日数ごとに、取ったメダルと取った日。まだのものは「あと◯日」
+function medalHTML(days, extraCls = '') {
+  return `<span class="medal ${medalOf(days).cls} ${extraCls}"><span class="ribbon"></span><span class="disc"><b>${days}</b><small>日</small></span></span>`;
+}
+function renderMedalShelf(records) {
+  const hist = streakHistory(records);
+  $('best-note').innerHTML = hist.best > 0 ? `自己ベスト <b>${hist.best}日</b>連続` : '';
+  if (settings.milestones.length === 0) {
+    $('medals').innerHTML = '<p class="empty">設定で「連続日数のお祝い」の日数を入れると、ここにメダルが並びます</p>';
+    return;
   }
-  $('total-reps').textContent = `${reps.toLocaleString('ja-JP')}回`;
-  const h = Math.floor(plank / 3600);
-  const m = Math.floor((plank % 3600) / 60);
-  $('total-plank').textContent = h > 0 ? `${h}時間${m}分` : m > 0 ? `${m}分` : `${plank}秒`;
-  $('total-days').textContent = `${days}日`;
+  $('medals').innerHTML = settings.milestones.map((n) => {
+    const on = hist.reached[n];
+    const sub = on
+      ? `${parseYmd(on).getMonth() + 1}/${parseYmd(on).getDate()}`
+      : `あと${n - hist.current}日`;
+    return `<div class="medal-item${on ? '' : ' locked'}" aria-label="${n}日連続のメダル ${on ? '獲得' : '未獲得'}">` +
+      `${medalHTML(n, 'sm')}<span class="m-sub">${sub}</span></div>`;
+  }).join('');
 }
 
 function renderHistory(records) {
@@ -457,7 +540,7 @@ function beep(freq, dur, { at = 0, hold = 0.02, vol = 0.6 } = {}) {
 }
 
 // トレーニング中は、聞こえないほど小さい音を流し続ける。
-// 無音が続くとスマホが音の出口を休ませ、次の1音（残り3秒の「ピッ」）だけ遅れて鳴るため
+// 無音が続くとスマホが音の出口を休ませ、次の1音（カウントダウンの最初の「ピッ」）だけ遅れて鳴るため
 let keepAlive = null;
 function startKeepAlive() {
   if (!settings.sound || !audioCtx || !audioCtx.createConstantSource || keepAlive) return;
@@ -473,35 +556,44 @@ function stopKeepAlive() {
   keepAlive = null;
 }
 
-function buzz(pattern) {
-  if (settings.vibrate && navigator.vibrate) navigator.vibrate(pattern);
+// at 秒後に振動する
+function buzz(pattern, at = 0) {
+  if (!settings.vibrate || !navigator.vibrate) return;
+  if (at > 0.005) setTimeout(() => navigator.vibrate(pattern), at * 1000);
+  else navigator.vibrate(pattern);
 }
 
-// 第3章「音と振動の合図」の表
-function signal(kind) {
+// 第3章「音と振動の合図」の表。at 秒後に鳴らす
+function signal(kind, at = 0) {
   switch (kind) {
     case 'start': // 各セット・プランクの開始：高い「ピーン」1回＋短く1回
-      beep(1568, 0.45, { hold: 0.05 });
-      buzz(150);
+      beep(1568, 0.45, { at, hold: 0.05 });
+      buzz(150, at);
       break;
-    case 'pip':   // 残り3秒：「ピッ」＋短く1回
-      beep(880, 0.12, { hold: 0.06 });
-      buzz(60);
+    case 'pip':   // 残り5秒から1秒ごと：「ピッ」＋短く1回
+      beep(880, 0.12, { at, hold: 0.06 });
+      buzz(60, at);
       break;
     case 'end':   // 準備・休憩が0秒になったとき：長い「ピーーー」＋長く1回
-      beep(1319, 1.5, { hold: 1.1 });
-      buzz(700);
+      beep(1319, 1.5, { at, hold: 1.1 });
+      buzz(700, at);
       break;
     case 'done':  // 全部完了：明るい上がる3音＋2回
-      beep(1047, 0.22, { hold: 0.12 });
-      beep(1319, 0.22, { at: 0.16, hold: 0.12 });
-      beep(1568, 0.7, { at: 0.32, hold: 0.3 });
-      buzz([200, 120, 200]);
+      beep(1047, 0.22, { at, hold: 0.12 });
+      beep(1319, 0.22, { at: at + 0.16, hold: 0.12 });
+      beep(1568, 0.7, { at: at + 0.32, hold: 0.3 });
+      buzz([200, 120, 200], at);
       break;
-    case 'milestone': // 連続日数のお祝い：上がる3音のあとに長い和音＋3回
-      [784, 1047, 1319].forEach((f, i) => beep(f, 0.2, { at: i * 0.13, hold: 0.1, vol: 0.5 }));
-      [1047, 1319, 1568].forEach((f) => beep(f, 1.8, { at: 0.42, hold: 1.0, vol: 0.28 }));
-      buzz([150, 80, 150, 80, 450]);
+    case 'milestone': // お祝い：上がる3音のあとに長い和音＋3回
+      [784, 1047, 1319].forEach((f, i) => beep(f, 0.2, { at: at + i * 0.13, hold: 0.1, vol: 0.5 }));
+      [1047, 1319, 1568].forEach((f) => beep(f, 1.8, { at: at + 0.42, hold: 1.0, vol: 0.28 }));
+      buzz([150, 80, 150, 80, 450], at);
+      break;
+    case 'grand': // 大きなお祝い（30日以上）：長めのファンファーレ＋4回
+      [784, 1047, 1319, 1568].forEach((f, i) => beep(f, 0.2, { at: at + i * 0.12, hold: 0.1, vol: 0.45 }));
+      [1319, 1568].forEach((f, i) => beep(f, 0.24, { at: at + 0.6 + i * 0.2, hold: 0.12, vol: 0.45 }));
+      [1047, 1319, 1568, 2093].forEach((f) => beep(f, 2.4, { at: at + 1.0, hold: 1.4, vol: 0.2 }));
+      buzz([150, 70, 150, 70, 150, 70, 600], at);
       break;
   }
 }
@@ -551,7 +643,7 @@ function stepElapsedMs() { return Math.max(0, (run.pausedAt ?? Date.now()) - run
 function enterStep(idx, at) {
   run.idx = idx;
   run.stepStart = at;
-  run.lastPip = null;
+  run.cueIdx = 0;
   run.enteredAt = Date.now();
 }
 
@@ -562,10 +654,10 @@ function startTraining() {
   run = {
     steps: buildSteps(),
     idx: 0,
-    stepStart: now,
+    stepStart: now + WARMUP_MS, // 音の準備を待ってから準備カウントを始める
+    cueIdx: 0,
     enteredAt: now,
     pausedAt: null,
-    lastPip: null,
     startedAt: new Date(now),
     squat: [],
     extra: new Date(now).getDay() === 0,
@@ -574,15 +666,40 @@ function startTraining() {
   lockScreen();
   show('screen-training');
   clearInterval(timerId);
-  timerId = setInterval(tick, 100);
+  timerId = setInterval(tick, TICK_MS);
   tick();
+}
+
+// カウントダウンの合図：残り5〜1秒の「ピッ」と、準備・休憩の0秒の「ピーーー」
+// （プランクの0秒は完了の音を鳴らすので、ここには入れない）
+function cuesOf(step, stepStart) {
+  const endAt = stepStart + step.dur * 1000;
+  const cues = [];
+  for (let s = Math.min(COUNTDOWN_SEC, step.dur); s >= 1; s--) cues.push({ at: endAt - s * 1000, kind: 'pip' });
+  if (step.type !== 'plank') cues.push({ at: endAt, kind: 'end' });
+  return cues;
+}
+
+// 鳴らす時刻が近づいた合図を、その時刻ちょうどに鳴るよう予約する
+function scheduleCues(now) {
+  const step = cur();
+  if (!isCountdown(step)) return;
+  const cues = cuesOf(step, run.stepStart);
+  while (run.cueIdx < cues.length) {
+    const c = cues[run.cueIdx];
+    const wait = c.at - now;
+    if (wait > CUE_LOOKAHEAD_MS) break;
+    run.cueIdx++;
+    if (wait < -300) continue; // 画面を離れていた間に過ぎた合図は鳴らさない
+    signal(c.kind, Math.max(0, wait) / 1000);
+  }
 }
 
 function tick() {
   if (!run) return;
   if (!run.pausedAt) {
     const now = Date.now();
-    let ended = null;
+    let missedEnd = false;
     // カウントダウンが0になったら次へ。画面を離れていた間に終わった分もまとめて進める
     for (;;) {
       const step = cur();
@@ -593,20 +710,11 @@ function tick() {
         finish(endAt);
         return;
       }
-      ended = step;
+      missedEnd = run.cueIdx < cuesOf(step, run.stepStart).length; // 0秒の音をまだ予約していなかった
       enterStep(run.idx + 1, endAt);
     }
-    if (ended) signal('end'); // 0秒の合図はいつも同じ長い音
-
-    // 残り3秒は1秒ごとに「ピッ」
-    const step = cur();
-    if (isCountdown(step)) {
-      const left = Math.ceil((run.stepStart + step.dur * 1000 - now) / 1000);
-      if (left >= 1 && left <= 3 && left !== run.lastPip) {
-        run.lastPip = left;
-        signal('pip');
-      }
-    }
+    if (missedEnd) signal('end');
+    scheduleCues(now);
   }
   renderTraining();
 }
@@ -634,7 +742,7 @@ function renderTraining() {
   if (isCountdown(step)) {
     num = Math.max(0, Math.ceil((step.dur * 1000 - elapsed) / 1000));
     label = '残り';
-    final = num <= 3;
+    final = num <= COUNTDOWN_SEC;
   } else {
     num = Math.floor(elapsed / 1000);
     label = '経過';
@@ -748,11 +856,16 @@ function finish(endAt) {
   saveRecord(record);
   const totalSec = Math.round((endAt - run.startedAt.getTime()) / 1000);
   stopRun();
-  const streak = renderDone(record, totalSec);
+  const hist = renderDone(record, totalSec);
   show('screen-done');
   setThemeColor(PHASE_COLORS.done);
-  if (firstDoneToday && settings.milestones.includes(streak)) {
-    celebrate(streak);
+
+  const days = hist.current;
+  const isMilestone = settings.milestones.includes(days);
+  // 自己ベスト更新：これまでの最高（3日以上）を初めて超えた日だけ
+  const isNewBest = hist.pastBest >= 3 && days === hist.pastBest + 1;
+  if (firstDoneToday && (isMilestone || isNewBest)) {
+    celebrate(days, { milestone: isMilestone, newBest: isNewBest, pastBest: hist.pastBest });
   } else {
     signal('done');
   }
@@ -760,30 +873,53 @@ function finish(endAt) {
 
 function renderDone(record, totalSec) {
   const records = loadRecords();
-  const streak = calcStreak(records);
+  const hist = streakHistory(records);
   $('done-time').textContent = fmtDuration(totalSec);
   $('done-extra').hidden = !record.extra;
   $('done-detail').innerHTML =
     record.squat.map((x, i) => `<li><span>スクワット ${i + 1}セット目</span><span>${x.reps}回・${x.sec}秒</span></li>`).join('') +
     `<li><span>プランク</span><span>${record.plank.sec}秒</span></li>`;
   $('done-week').innerHTML = weekDotsHTML(records);
-  $('done-streak').textContent = streak;
-  setNextGoal($('done-next'), streak);
-  return streak;
+  $('done-streak').textContent = hist.current;
+  setNextGoal($('done-next'), hist.current);
+  setBestLine($('done-best'), hist);
+  return hist;
 }
 
 /* =========================================================
-   連続日数のお祝い（紙吹雪＋ファンファーレ）
+   お祝い（メダル＋紙吹雪＋ファンファーレ）
+   連続日数のお祝いの日、または自己ベストを更新した日に出す
    ========================================================= */
 let confettiId = null;
 
-function celebrate(days) {
-  const next = nextMilestone(days);
+function celebrate(days, { milestone = true, newBest = false, pastBest = 0 } = {}) {
+  const medal = medalOf(days);
+  const big = milestone && days >= 30;
+  const card = $('cel-card');
+  card.className = `cel-card ${milestone ? medal.cls : 'best'}`;
+
+  $('cel-kicker').textContent = milestone ? 'おめでとう！' : '自己ベスト更新！';
+  $('cel-medal').innerHTML = medalHTML(days, milestone ? '' : 'best');
   $('cel-days').textContent = days;
-  $('cel-msg').textContent = next ? `次の目標は ${next}日連続です` : '設定したお祝いをすべて達成しました！';
+  $('cel-tag').textContent = milestone ? `${medal.name}メダル獲得` : `これまでの最高 ${pastBest}日を超えました`;
+  $('cel-msg').textContent = milestone
+    ? (newBest ? `自己ベストも更新！\n${medal.msg}` : medal.msg)
+    : '記録を塗り替えました。この調子で！';
+
+  const t = calcTotals(loadRecords());
+  $('cel-totals').innerHTML =
+    `<div><b>${t.reps.toLocaleString('ja-JP')}回</b><small>スクワット</small></div>` +
+    `<div><b>${fmtPlankTotal(t.plankSec)}</b><small>プランク</small></div>` +
+    `<div><b>${t.days}日</b><small>実施日数</small></div>`;
+
+  const next = nextMilestone(days);
+  $('cel-next').textContent = next
+    ? `次のメダル：${next}日連続（あと${next - days}日）`
+    : '設定したメダルをすべて集めました！';
+
   $('celebrate').hidden = false;
-  signal('milestone');
-  startConfetti();
+  signal(big ? 'grand' : 'milestone');
+  startConfetti(milestone ? medal.cls : 'best');
 }
 
 function closeCelebration() {
@@ -791,7 +927,16 @@ function closeCelebration() {
   stopConfetti();
 }
 
-function startConfetti() {
+// メダルの色ごとの紙吹雪の量・長さ・色
+const CONFETTI = {
+  bronze:   { count: 130, ms: 4500, colors: ['#f76707', '#fab005', '#ffffff', '#40c057', '#339af0', '#f06595'] },
+  silver:   { count: 180, ms: 5000, colors: ['#ffffff', '#ced4da', '#74c0fc', '#f76707', '#fab005', '#f06595'] },
+  gold:     { count: 260, ms: 6500, colors: ['#ffd43b', '#fab005', '#fff3bf', '#ffffff', '#f76707', '#e8590c'] },
+  platinum: { count: 340, ms: 8000, colors: ['#ffffff', '#c5f6fa', '#99e9f2', '#e5dbff', '#ffd43b', '#f783ac'] },
+  best:     { count: 200, ms: 5500, colors: ['#ff6b6b', '#ffa94d', '#ffd43b', '#ffffff', '#f76707', '#f06595'] },
+};
+
+function startConfetti(kind = 'bronze') {
   stopConfetti();
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const canvas = $('confetti');
@@ -803,8 +948,8 @@ function startConfetti() {
   canvas.height = h * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const colors = ['#f76707', '#fab005', '#ffffff', '#40c057', '#339af0', '#f06595'];
-  const pieces = Array.from({ length: 160 }, () => ({
+  const { count, ms: DURATION, colors } = CONFETTI[kind] || CONFETTI.bronze;
+  const pieces = Array.from({ length: count }, () => ({
     x: Math.random() * w,
     y: -20 - Math.random() * h * 0.6,
     vx: (Math.random() - 0.5) * 2.4,
@@ -815,7 +960,6 @@ function startConfetti() {
     color: colors[Math.floor(Math.random() * colors.length)],
   }));
   const start = performance.now();
-  const DURATION = 4500;
 
   const frame = (t) => {
     const elapsed = t - start;
@@ -904,10 +1048,13 @@ $('ms-add-btn').addEventListener('click', addMilestone);
 $('ms-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); addMilestone(); }
 });
+// 押すたびに次の日数のお祝いを見せる（メダルの色を順に確かめられる）
+let previewIdx = 0;
 $('btn-try-celebrate').addEventListener('click', () => {
   initAudio();
-  const streak = calcStreak(loadRecords());
-  celebrate(nextMilestone(streak) || settings.milestones[settings.milestones.length - 1] || 7);
+  const list = settings.milestones.length ? settings.milestones : [7];
+  celebrate(list[previewIdx % list.length]);
+  previewIdx++;
 });
 $('cel-close').addEventListener('click', closeCelebration);
 
