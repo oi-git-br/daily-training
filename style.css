@@ -667,3 +667,48 @@ h2.section + .card { margin-top: 8px; }
 }
 .lu-btn b { font-size: 17px; font-weight: 800; }
 .lu-keep { margin-top: 8px; padding: 6px 12px; font-size: 14px; opacity: .85; text-decoration: underline; }
+
+/* ===== 明るい色（設定の「見た目」） =====
+   トレーニング中・完了画面・お祝いは、もとの色のまま */
+:root[data-theme="light"] {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --line: #dee2e6;
+  --text: #1f2328;
+  --muted: #5f6670;
+  --accent-soft: rgba(247, 103, 7, .22);
+  --sun: #e9ecef;
+  color-scheme: light;
+}
+:root[data-theme="light"] #screen-training,
+:root[data-theme="light"] #screen-done,
+:root[data-theme="light"] .celebrate {
+  --bg: #121417;
+  --surface: #1d2025;
+  --line: #2c3036;
+  --text: #f3f4f6;
+  --muted: #9ca3af;
+  --accent-soft: rgba(247, 103, 7, .32);
+  color: var(--text);
+}
+[data-theme="light"] .tab-screen .big-btn.primary { color: #fff; }
+[data-theme="light"] .rest-day { background: #e7f1fc; border-color: #a5c8f0; }
+[data-theme="light"] .tab-screen .dot { border-color: #c4c9d0; }
+[data-theme="light"] .tab-screen .dot.today { border-color: #1f2328; }
+[data-theme="light"] .cal-d.today { outline-color: #1f2328; }
+[data-theme="light"] .cal-d.future { color: #adb5bd; }
+[data-theme="light"] .sw.sun { outline-color: #ced4da; }
+[data-theme="light"] .icon-btn,
+[data-theme="light"] .step-btn,
+[data-theme="light"] .tab-screen .tag { background: #e9ecef; }
+[data-theme="light"] .bar-col.selected { background: rgba(0,0,0,.05); }
+[data-theme="light"] .bar-track { border-bottom-color: #ced4da; }
+[data-theme="light"] .switch { background: #ced4da; }
+[data-theme="light"] .switch:checked { background: var(--accent); }
+[data-theme="light"] .tab-screen .text-btn { color: #d9480f; }
+[data-theme="light"] .tab-screen .text-btn.danger { color: #e03131; }
+[data-theme="light"] .ms-msg { color: #e03131; }
+[data-theme="light"] #tabbar { background: #ffffff; }
+[data-theme="light"] .wb-sub { color: #8a5a3a; }
+[data-theme="light"] .sum-close { background: rgba(0,0,0,.06); }
+[data-theme="light"] .tab-screen .card { box-shadow: 0 1px 2px rgba(0,0,0,.04); }
