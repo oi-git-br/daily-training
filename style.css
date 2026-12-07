@@ -493,6 +493,11 @@ h2.section + .card { margin-top: 8px; }
 }
 .medal.sm .disc b { font-size: 20px; }
 .medal.sm .disc small { margin-top: 6px; font-size: 10px; }
+/* 4けた（1000日など）は数字を小さくして円に収める */
+.medal.wide .disc b { font-size: 30px; letter-spacing: -1px; }
+.medal.wide .disc small { margin-top: 8px; font-size: 13px; }
+.medal.sm.wide .disc b { font-size: 15px; letter-spacing: -.5px; }
+.medal.sm.wide .disc small { margin-top: 4px; font-size: 9px; }
 
 /* 記録画面のメダルの棚 */
 .best-note { font-size: 13px; color: var(--muted); }

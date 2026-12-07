@@ -13,10 +13,13 @@ const DEFAULTS = {
   sound: true,
   vibrate: true,
   testMode: false,        // 休憩をすべて5秒にする（動作確認用）
-  milestones: [3, 7, 14, 30, 50, 100], // 連続日数がこの日数に届いたらお祝いする
+  milestones: [3, 7, 14, 30, 50, 100, 300, 1000], // 連続日数がこの日数に届いたらお祝いする
 };
+// 保存済みの設定に、あとから増やした日数を1回だけ足す（2: 300日と1000日を追加）
+const MILESTONE_REV = 2;
+const MILESTONE_ADDED = { 2: [300, 1000] };
 const MILESTONE_MIN = 2;
-const MILESTONE_MAX = 999;
+const MILESTONE_MAX = 9999;
 const MILESTONE_COUNT_MAX = 20;
 // 設定画面で変えられる範囲
 const LIMITS = {
@@ -58,8 +61,14 @@ function normalizeSettings(obj) {
   if (obj && typeof obj === 'object') {
     for (const k of Object.keys(LIMITS)) if (k in obj) s[k] = clampSetting(k, obj[k]);
     for (const k of ['sound', 'vibrate', 'testMode']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
-    if (Array.isArray(obj.milestones)) s.milestones = cleanMilestones(obj.milestones);
+    if (Array.isArray(obj.milestones)) {
+      const list = obj.milestones.slice();
+      const rev = Number(obj.milestoneRev) || 1;
+      for (let r = rev + 1; r <= MILESTONE_REV; r++) list.push(...(MILESTONE_ADDED[r] || []));
+      s.milestones = cleanMilestones(list);
+    }
   }
+  s.milestoneRev = MILESTONE_REV;
   return s;
 }
 const nextMilestone = (streak) => settings.milestones.find((m) => m > streak);
@@ -392,7 +401,8 @@ function renderTotals(records) {
 
 // メダルの棚：設定したお祝いの日数ごとに、取ったメダルと取った日。まだのものは「あと◯日」
 function medalHTML(days, extraCls = '') {
-  return `<span class="medal ${medalOf(days).cls} ${extraCls}"><span class="ribbon"></span><span class="disc"><b>${days}</b><small>日</small></span></span>`;
+  const wide = String(days).length >= 4 ? 'wide' : '';
+  return `<span class="medal ${medalOf(days).cls} ${wide} ${extraCls}"><span class="ribbon"></span><span class="disc"><b>${days}</b><small>日</small></span></span>`;
 }
 function renderMedalShelf(records) {
   const hist = streakHistory(records);
