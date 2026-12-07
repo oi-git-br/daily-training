@@ -8,6 +8,15 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="stylesheet" href="style.css">
+  <script>
+    // 明るい色の設定なら、最初の表示から明るくする（黒い画面が一瞬見えないように）
+    try {
+      if (JSON.parse(localStorage.getItem('training.settings') || '{}').lightTheme === true) {
+        document.documentElement.dataset.theme = 'light';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f4f5f7');
+      }
+    } catch (e) {}
+  </script>
 </head>
 <body>
 
@@ -181,6 +190,14 @@
         <button id="btn-try-celebrate" class="text-btn">お祝いを見てみる</button>
         <p class="ms-try-note">押すたびに、次のお祝い（メダル→パーフェクトウィーク→累計）を表示します</p>
       </div>
+    </div>
+
+    <h2 class="section">見た目</h2>
+    <div class="card list">
+      <label class="row">
+        <span>明るい色にする<br><small>オフにすると黒い画面に戻ります</small></span>
+        <input type="checkbox" id="set-light" class="switch">
+      </label>
     </div>
 
     <h2 class="section">動作確認</h2>

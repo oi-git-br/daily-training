@@ -14,6 +14,7 @@ const DEFAULTS = {
   vibrate: true,
   voice: true,            // 声の案内（セット開始・休憩・残り10秒など）
   testMode: false,        // 休憩をすべて5秒にする（動作確認用）
+  lightTheme: false,      // 明るい色の画面にする（標準は黒）
   milestones: [3, 7, 14, 30, 50, 100, 300, 1000], // 連続日数がこの日数に届いたらお祝いする
 };
 // 保存済みの設定に、あとから増やした日数を1回だけ足す（2: 300日と1000日を追加）
@@ -44,6 +45,7 @@ const SETTINGS_KEY = 'training.settings';
 const RECORDS_KEY = 'training.records';
 const UI_KEY = 'training.ui'; // 月のまとめを見たか・強さの提案に答えた日など（記録とは別）
 
+const LIGHT_HOME_COLOR = '#f4f5f7';
 const PHASE_COLORS = { home: '#121417', prep: '#3a4048', work: '#d9480f', rest: '#1971c2', done: '#2b8a3e' };
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -64,7 +66,7 @@ function normalizeSettings(obj) {
   const s = { ...DEFAULTS, milestones: DEFAULTS.milestones.slice() };
   if (obj && typeof obj === 'object') {
     for (const k of Object.keys(LIMITS)) if (k in obj) s[k] = clampSetting(k, obj[k]);
-    for (const k of ['sound', 'vibrate', 'voice', 'testMode']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
+    for (const k of ['sound', 'vibrate', 'voice', 'testMode', 'lightTheme']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
     if (Array.isArray(obj.milestones)) {
       const list = obj.milestones.slice();
       const rev = Number(obj.milestoneRev) || 1;
@@ -96,6 +98,7 @@ function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 }
 let settings = loadSettings();
+applyTheme();
 
 // 画面の小さな状態（記録やバックアップには入れない）
 function loadUi() {
@@ -188,6 +191,12 @@ function recordDurationSec(r) {
 }
 function setThemeColor(color) {
   document.querySelector('meta[name="theme-color"]').setAttribute('content', color);
+}
+const homeColor = () => (settings.lightTheme ? LIGHT_HOME_COLOR : PHASE_COLORS.home);
+// 明るい色／黒の切り替え（トレーニング中と完了画面の色はそのまま）
+function applyTheme() {
+  if (settings.lightTheme) document.documentElement.dataset.theme = 'light';
+  else delete document.documentElement.dataset.theme;
 }
 
 /* =========================================================
@@ -379,7 +388,7 @@ function show(screenId) {
   const inSession = screenId === 'screen-training' || screenId === 'screen-done';
   $('tabbar').hidden = inSession;
   document.querySelectorAll('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === screenId));
-  if (!inSession) setThemeColor(PHASE_COLORS.home);
+  if (!inSession) setThemeColor(homeColor());
   window.scrollTo(0, 0);
   if (screenId === 'screen-home') renderHome();
   if (screenId === 'screen-records') renderRecords();
@@ -620,6 +629,7 @@ function renderSettings() {
   $('set-voice').checked = settings.voice;
   $('set-voice').closest('.row').hidden = !hasVoice();
   $('set-test').checked = settings.testMode;
+  $('set-light').checked = settings.lightTheme;
   renderMilestones();
 }
 
@@ -685,6 +695,8 @@ async function importBackup(file) {
   if (hasSettings) {
     settings = normalizeSettings(data.settings);
     saveSettings();
+    applyTheme();
+    setThemeColor(homeColor());
   }
   renderSettings();
   alert(`${valid.length}件の記録を読み込みました。`);
@@ -1393,6 +1405,12 @@ $('set-sound').addEventListener('change', (e) => { settings.sound = e.target.che
 $('set-vibrate').addEventListener('change', (e) => { settings.vibrate = e.target.checked; saveSettings(); });
 $('set-voice').addEventListener('change', (e) => { settings.voice = e.target.checked; saveSettings(); });
 $('set-test').addEventListener('change', (e) => { settings.testMode = e.target.checked; saveSettings(); });
+$('set-light').addEventListener('change', (e) => {
+  settings.lightTheme = e.target.checked;
+  saveSettings();
+  applyTheme();
+  setThemeColor(homeColor());
+});
 $('btn-try-signal').addEventListener('click', () => {
   initAudio();
   signal('end');
