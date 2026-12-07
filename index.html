@@ -19,6 +19,9 @@
       <span id="home-test-badge" class="badge" hidden>テストモード：休憩5秒</span>
     </div>
 
+    <div id="welcome" class="welcome" hidden></div>
+    <div id="month-sum" class="card month-sum" hidden></div>
+
     <div id="rest-day" class="rest-day" hidden>
       <p class="rest-day-title">今日は休養日</p>
       <p class="rest-day-note">やる場合は「追加分」として記録されます</p>
@@ -30,6 +33,7 @@
         <p class="streak"><b id="home-streak">0</b>日連続</p>
       </div>
       <div id="home-week" class="week-dots"></div>
+      <p id="home-week-note" class="next-goal week-note" hidden></p>
       <p id="home-next" class="next-goal" hidden></p>
       <p id="home-best" class="next-goal best-line" hidden></p>
     </div>
@@ -59,6 +63,7 @@
         <span><i class="sw partial"></i>途中</span>
         <span><i class="sw sun"></i>休養日</span>
       </div>
+      <p id="cal-sum" class="cal-sum"></p>
     </div>
 
     <div class="card">
@@ -74,6 +79,7 @@
         <div><p class="t-val" id="total-plank">0</p><p class="t-cap">プランク</p></div>
         <div><p class="t-val" id="total-days">0</p><p class="t-cap">実施日数</p></div>
       </div>
+      <ul id="total-next" class="total-next"></ul>
     </div>
 
     <div class="card">
@@ -153,8 +159,12 @@
         <span>振動</span>
         <input type="checkbox" id="set-vibrate" class="switch">
       </label>
+      <label class="row">
+        <span>声の案内<br><small>セットの開始・休憩・残り10秒などを声で知らせる</small></span>
+        <input type="checkbox" id="set-voice" class="switch">
+      </label>
       <div class="row">
-        <button id="btn-try-signal" class="text-btn">音と振動を試す</button>
+        <button id="btn-try-signal" class="text-btn">音・振動・声を試す</button>
       </div>
     </div>
 
@@ -169,7 +179,7 @@
       <p id="ms-msg" class="ms-msg" aria-live="polite"></p>
       <div class="ms-try">
         <button id="btn-try-celebrate" class="text-btn">お祝いを見てみる</button>
-        <p class="ms-try-note">押すたびに、次の日数のお祝いを表示します</p>
+        <p class="ms-try-note">押すたびに、次のお祝い（メダル→パーフェクトウィーク→累計）を表示します</p>
       </div>
     </div>
 
@@ -224,10 +234,12 @@
           <p class="streak"><b id="done-streak">0</b>日連続</p>
         </div>
         <div id="done-week" class="week-dots on-color"></div>
+        <p id="done-week-note" class="next-goal week-note" hidden></p>
         <p id="done-next" class="next-goal" hidden></p>
         <p id="done-best" class="next-goal best-line" hidden></p>
       </div>
     </div>
+    <div id="levelup" class="levelup" hidden></div>
     <button id="btn-home" class="big-btn light">ホームへ</button>
   </section>
 
@@ -237,9 +249,13 @@
     <div id="cel-card" class="cel-card">
       <p id="cel-kicker" class="cel-kicker">おめでとう！</p>
       <div id="cel-medal" class="cel-medal"></div>
-      <p id="cel-heading" class="cel-heading"><b id="cel-days">0</b>日連続 達成！</p>
+      <p id="cel-heading" class="cel-heading"></p>
       <p id="cel-tag" class="cel-tag"></p>
       <p id="cel-msg" class="cel-msg"></p>
+      <div id="cel-extra-wrap" class="cel-extra-wrap" hidden>
+        <p class="cel-extra-title">さらに達成</p>
+        <ul id="cel-extra" class="cel-extra"></ul>
+      </div>
       <div class="cel-totals-wrap">
         <p class="cel-totals-title">これまでの合計</p>
         <div id="cel-totals" class="cel-totals"></div>

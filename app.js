@@ -12,6 +12,7 @@ const DEFAULTS = {
   prepSec: 5,             // 準備カウント
   sound: true,
   vibrate: true,
+  voice: true,            // 声の案内（セット開始・休憩・残り10秒など）
   testMode: false,        // 休憩をすべて5秒にする（動作確認用）
   milestones: [3, 7, 14, 30, 50, 100, 300, 1000], // 連続日数がこの日数に届いたらお祝いする
 };
@@ -37,8 +38,11 @@ const COUNTDOWN_SEC = 5;    // 残り何秒から1秒ごとに「ピッ」を鳴
 const CUE_LOOKAHEAD_MS = 150;
 const TICK_MS = 50;
 const WARMUP_MS = 700;      // 開始を押してから、スマホの音が鳴る準備ができるまで待つ
+const SAY_AFTER_END_MS = 1300;  // 「ピーーー」のあと、声を出すまでの待ち
+const SAY_AFTER_START_MS = 600; // 開始の「ピーン」のあと、声を出すまでの待ち
 const SETTINGS_KEY = 'training.settings';
 const RECORDS_KEY = 'training.records';
+const UI_KEY = 'training.ui'; // 月のまとめを見たか・強さの提案に答えた日など（記録とは別）
 
 const PHASE_COLORS = { home: '#121417', prep: '#3a4048', work: '#d9480f', rest: '#1971c2', done: '#2b8a3e' };
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -60,7 +64,7 @@ function normalizeSettings(obj) {
   const s = { ...DEFAULTS, milestones: DEFAULTS.milestones.slice() };
   if (obj && typeof obj === 'object') {
     for (const k of Object.keys(LIMITS)) if (k in obj) s[k] = clampSetting(k, obj[k]);
-    for (const k of ['sound', 'vibrate', 'testMode']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
+    for (const k of ['sound', 'vibrate', 'voice', 'testMode']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
     if (Array.isArray(obj.milestones)) {
       const list = obj.milestones.slice();
       const rev = Number(obj.milestoneRev) || 1;
@@ -92,6 +96,19 @@ function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 }
 let settings = loadSettings();
+
+// 画面の小さな状態（記録やバックアップには入れない）
+function loadUi() {
+  try {
+    const o = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
+    return o && typeof o === 'object' ? o : {};
+  } catch {
+    return {};
+  }
+}
+function saveUi(patch) {
+  localStorage.setItem(UI_KEY, JSON.stringify({ ...loadUi(), ...patch }));
+}
 
 const restSec = () => (settings.testMode ? TEST_REST_SEC : settings.restSec);
 const restBeforePlankSec = () => (settings.testMode ? TEST_REST_SEC : settings.restBeforePlankSec);
@@ -195,8 +212,9 @@ function calcStreak(records, today = new Date()) {
 //   pastBest … 今続いている分を除いた、これまでの最高（自己ベスト更新の判定に使う）
 //   current  … 今の連続日数
 //   reached  … n日連続に初めて届いた日（メダルを取った日）
+//   lastRun  … いちばん最近に途切れた連続の日数（「おかえり」の一言に使う）
 function streakHistory(records, today = new Date()) {
-  const h = { best: 0, pastBest: 0, current: 0, reached: {} };
+  const h = { best: 0, pastBest: 0, current: 0, reached: {}, lastRun: 0 };
   const dates = Object.keys(records).sort();
   if (dates.length === 0) return h;
   const end = startOfDay(today);
@@ -210,6 +228,7 @@ function streakHistory(records, today = new Date()) {
       if (!h.reached[count]) h.reached[count] = key;
     } else if (d.getDay() !== 0 && key !== todayKey) {
       h.pastBest = Math.max(h.pastBest, count);
+      if (count > 0) h.lastRun = count;
       count = 0;
     }
   }
@@ -232,6 +251,85 @@ function fmtPlankTotal(sec) {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   return h > 0 ? `${h}時間${m}分` : m > 0 ? `${m}分` : `${sec}秒`;
+}
+const fmtReps = (n) => `${n.toLocaleString('ja-JP')}回`;
+
+// 累計のお祝いの節目（連続が途切れても減らない記録）
+const TOTAL_GOALS = [
+  { key: 'reps', name: 'スクワット累計', steps: [1000, 3000, 5000, 10000, 20000, 30000, 50000, 100000],
+    msg: 'コツコツ積み重ねて、ここまで来ました！' },
+  { key: 'plankSec', name: 'プランク累計', steps: [3600, 3 * 3600, 5 * 3600, 10 * 3600, 20 * 3600, 50 * 3600],
+    msg: '体幹がしっかり鍛えられています！' },
+  { key: 'days', name: '実施日数', steps: [50, 100, 200, 365, 500, 1000],
+    msg: 'たくさんの日を積み上げてきました！' },
+];
+// 節目の書き方：メダルの中の数字と単位、文章での書き方
+function goalLabel(key, n) {
+  if (key === 'reps') return { num: n >= 10000 ? `${n / 10000}万` : String(n), unit: '回', big: n.toLocaleString('ja-JP'), text: fmtReps(n) };
+  if (key === 'plankSec') return { num: String(n / 3600), unit: '時間', big: String(n / 3600), text: `${n / 3600}時間` };
+  return { num: String(n), unit: '日', big: String(n), text: `${n}日` };
+}
+function fmtGoalLeft(key, left) {
+  if (key === 'reps') return fmtReps(left);
+  if (key === 'plankSec') return fmtPlankTotal(left);
+  return `${left}日`;
+}
+// before → after で新しく越えた節目
+function crossedTotals(before, after) {
+  const hits = [];
+  for (const g of TOTAL_GOALS) {
+    for (const n of g.steps) if (before[g.key] < n && after[g.key] >= n) hits.push({ ...g, n });
+  }
+  return hits;
+}
+// それぞれの次の節目と、あといくつか
+function nextTotalGoals(t) {
+  return TOTAL_GOALS.map((g) => {
+    const n = g.steps.find((x) => x > t[g.key]);
+    return n ? { ...g, n, left: n - t[g.key] } : null;
+  }).filter(Boolean);
+}
+
+// パーフェクトウィーク（月〜土の6日すべて完了した週）の回数
+function countPerfectWeeks(records, until = new Date()) {
+  const dates = Object.keys(records).sort();
+  if (dates.length === 0) return 0;
+  let n = 0;
+  for (let m = mondayOf(parseYmd(dates[0])); m <= until; m = addDays(m, 7)) {
+    if (weekStats(records, m).done === 6) n++;
+  }
+  return n;
+}
+// 今週の一言：達成済み、または月曜から1日も落としていなければ「あと◯日」
+function weekNoteHTML(records, today = new Date()) {
+  const mon = mondayOf(today);
+  const st = weekStats(records, mon);
+  if (st.done === 6) return '<b>パーフェクトウィーク達成！</b> 6日すべて完了';
+  if (today.getDay() === 0) return '';
+  const idx = (today.getDay() + 6) % 7; // 月=0
+  for (let i = 0; i < idx; i++) {
+    const r = records[ymd(addDays(mon, i))];
+    if (!r || r.status !== 'done') return '';
+  }
+  return `パーフェクトウィークまで あと<b>${6 - st.done}日</b>`;
+}
+
+// ある月の集計（m は 0〜11）
+function monthStats(records, y, m) {
+  const s = { done: 0, partial: 0, reps: 0, plankSec: 0, perfect: 0 };
+  for (const r of Object.values(records)) {
+    const d = parseYmd(r.date);
+    if (d.getFullYear() !== y || d.getMonth() !== m) continue;
+    if (r.status === 'done') s.done++;
+    else s.partial++;
+    r.squat.forEach((x) => { s.reps += x.reps || 0; });
+    s.plankSec += (r.plank && r.plank.sec) || 0;
+  }
+  // 土曜がその月にある週をその月のパーフェクトウィークとして数える
+  for (let sat = new Date(y, m, 1); sat.getMonth() === m; sat = addDays(sat, 1)) {
+    if (sat.getDay() === 6 && weekStats(records, addDays(sat, -5)).done === 6) s.perfect++;
+  }
+  return s;
 }
 
 // メダルの色：日数が大きいほど豪華に
@@ -303,7 +401,11 @@ function renderHome() {
   $('home-streak').textContent = streak;
   $('home-week').innerHTML = weekDotsHTML(records, now);
   setNextGoal($('home-next'), streak);
-  setBestLine($('home-best'), streakHistory(records, now));
+  const hist = streakHistory(records, now);
+  setBestLine($('home-best'), hist);
+  setHTML($('home-week-note'), weekNoteHTML(records, now));
+  setHTML($('welcome'), welcomeHTML(records, now, streak, hist));
+  renderMonthSummary(records, now);
 
   const s = settings;
   $('menu-list').innerHTML =
@@ -314,6 +416,60 @@ function renderHome() {
   $('menu-note').textContent = `${restText}・目安 約${Math.max(1, Math.round(totalSec / 60))}分`;
 
   $('btn-start').textContent = isSunday ? '開始（追加分）' : '開始';
+}
+
+function setHTML(el, html) {
+  el.innerHTML = html;
+  el.hidden = !html;
+}
+
+// 連続が途切れたあとの「おかえり」。積み上げた分は消えないことを伝える
+function welcomeHTML(records, now, streak, hist) {
+  const todayRec = records[ymd(now)];
+  if (streak > 0 || (todayRec && todayRec.status === 'done') || !hist.lastRun) return '';
+  const t = calcTotals(records);
+  return '<p class="wb-title">おかえりなさい</p>' +
+    `<p>前回は <b>${hist.lastRun}日</b> 続きました。ここからまた1日目！</p>` +
+    `<p class="wb-sub">これまで合計 <b>${t.days}日</b>・スクワット <b>${fmtReps(t.reps)}</b>。積み上げた分は消えません。</p>`;
+}
+
+// 月が変わって最初に開いたとき、先月のまとめを出す（閉じるまで出る）
+function renderMonthSummary(records, now) {
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const key = `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
+  const s = monthStats(records, prev.getFullYear(), prev.getMonth());
+  const box = $('month-sum');
+  if (loadUi().summarySeen === key || s.done + s.partial === 0) {
+    box.hidden = true;
+    return;
+  }
+  const pp = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+  const ps = monthStats(records, pp.getFullYear(), pp.getMonth());
+  let compare = '';
+  if (ps.done + ps.partial > 0) {
+    const diff = s.done - ps.done;
+    compare = diff > 0 ? `${pp.getMonth() + 1}月より <b>${diff}日</b> 多く完了しました！`
+      : diff === 0 ? `${pp.getMonth() + 1}月と同じペースです`
+      : `${pp.getMonth() + 1}月より ${-diff}日少なめ。今月また取り返しましょう`;
+  }
+  let workdays = 0;
+  for (let d = new Date(prev); d.getMonth() === prev.getMonth(); d = addDays(d, 1)) if (d.getDay() !== 0) workdays++;
+  const rate = s.done / workdays;
+  const word = rate >= 0.9 ? 'ほぼ毎日！見事な1か月でした。'
+    : rate >= 0.6 ? 'しっかり続きました。この調子で！'
+    : '今月も少しずつ積み上げていきましょう。';
+  box.innerHTML =
+    `<p class="sum-title">${prev.getMonth() + 1}月のまとめ</p>` +
+    '<div class="totals">' +
+    `<div><p class="t-val">${s.done}日</p><p class="t-cap">完了</p></div>` +
+    `<div><p class="t-val">${fmtReps(s.reps)}</p><p class="t-cap">スクワット</p></div>` +
+    `<div><p class="t-val">${fmtPlankTotal(s.plankSec)}</p><p class="t-cap">プランク</p></div>` +
+    '</div>' +
+    (s.perfect ? `<p class="sum-line">パーフェクトウィーク <b>${s.perfect}回</b></p>` : '') +
+    (compare ? `<p class="sum-line">${compare}</p>` : '') +
+    `<p class="sum-line">${word}</p>` +
+    `<button class="sum-close" data-key="${key}">閉じる</button>`;
+  box.hidden = false;
 }
 
 /* ----- 記録 ----- */
@@ -351,6 +507,11 @@ function renderCalendar(records) {
     if (date > today) cls.push('future');
     html += `<div class="${cls.join(' ')}">${d}</div>`;
   }
+  const ms = monthStats(records, y, m);
+  $('cal-sum').innerHTML = ms.done + ms.partial
+    ? `この月：完了 <b>${ms.done}日</b>・スクワット <b>${fmtReps(ms.reps)}</b>・プランク <b>${fmtPlankTotal(ms.plankSec)}</b>` +
+      (ms.perfect ? `・パーフェクトウィーク <b>${ms.perfect}回</b>` : '')
+    : 'この月の記録はまだありません';
   $('cal-grid').innerHTML = html;
 }
 
@@ -397,12 +558,20 @@ function renderTotals(records) {
   $('total-reps').textContent = `${t.reps.toLocaleString('ja-JP')}回`;
   $('total-plank').textContent = fmtPlankTotal(t.plankSec);
   $('total-days').textContent = `${t.days}日`;
+  const pw = countPerfectWeeks(records);
+  $('total-next').innerHTML =
+    `<li><span>パーフェクトウィーク</span><b>${pw}回</b></li>` +
+    nextTotalGoals(t).map((g) =>
+      `<li><span>次の節目：${g.name} ${goalLabel(g.key, g.n).text}</span><b>あと${fmtGoalLeft(g.key, g.left)}</b></li>`).join('');
 }
 
 // メダルの棚：設定したお祝いの日数ごとに、取ったメダルと取った日。まだのものは「あと◯日」
+function badgeHTML(num, unit, cls) {
+  const wide = num.length >= 4 ? ' wide' : '';
+  return `<span class="medal ${cls}${wide}"><span class="ribbon"></span><span class="disc"><b>${num}</b><small>${unit}</small></span></span>`;
+}
 function medalHTML(days, extraCls = '') {
-  const wide = String(days).length >= 4 ? 'wide' : '';
-  return `<span class="medal ${medalOf(days).cls} ${wide} ${extraCls}"><span class="ribbon"></span><span class="disc"><b>${days}</b><small>日</small></span></span>`;
+  return badgeHTML(String(days), '日', `${medalOf(days).cls} ${extraCls}`.trim());
 }
 function renderMedalShelf(records) {
   const hist = streakHistory(records);
@@ -448,6 +617,8 @@ function renderSettings() {
   });
   $('set-sound').checked = settings.sound;
   $('set-vibrate').checked = settings.vibrate;
+  $('set-voice').checked = settings.voice;
+  $('set-voice').closest('.row').hidden = !hasVoice();
   $('set-test').checked = settings.testMode;
   renderMilestones();
 }
@@ -608,6 +779,34 @@ function signal(kind, at = 0) {
   }
 }
 
+// 声の案内（スマホの読み上げ機能を使う。ネットは使わない）
+// 声は少し遅れて出ることがあるので、秒の合図（ピッ）には使わず、案内だけに使う
+const hasVoice = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+function initVoice() {
+  // ボタンを押したときに一度だけ無音で読ませておくと、あとで声が出やすい
+  if (!hasVoice() || !settings.voice || !settings.sound) return;
+  const u = new SpeechSynthesisUtterance(' ');
+  u.volume = 0;
+  speechSynthesis.speak(u);
+}
+function speak(text, at = 0) {
+  if (!hasVoice() || !settings.voice || !settings.sound) return;
+  const go = () => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ja-JP';
+    const v = speechSynthesis.getVoices().find((x) => /^ja/i.test(x.lang));
+    if (v) u.voice = v;
+    u.rate = 1.05;
+    speechSynthesis.cancel(); // 前の案内が残っていたら切り替える
+    speechSynthesis.speak(u);
+  };
+  if (at > 0.005) setTimeout(go, at * 1000);
+  else go();
+}
+function stopVoice() {
+  if (hasVoice()) speechSynthesis.cancel();
+}
+
 let wakeLock = null;
 async function lockScreen() {
   try {
@@ -629,17 +828,30 @@ function unlockScreen() {
    時間は「そのステップの開始時刻との差」で計算するので、
    画面ロックや他アプリへの切替でもズレない
    ========================================================= */
+// say … そのステップに入ったときの声、say10 … 残り10秒の声、sayHalf … 半分の声
 function buildSteps() {
   const s = settings;
   const steps = [{ type: 'prep', dur: s.prepSec, title: '準備', sub: `最初はスクワット 1/${s.sets}` }];
   for (let i = 1; i <= s.sets; i++) {
-    steps.push({ type: 'squat', reps: s.reps, title: `スクワット ${i}/${s.sets}`, sub: `${s.reps}回` });
+    steps.push({
+      type: 'squat', reps: s.reps, title: `スクワット ${i}/${s.sets}`, sub: `${s.reps}回`,
+      say: s.sets > 1 ? `スクワット、${i}セット目。${s.reps}回` : `スクワット、${s.reps}回`,
+    });
     if (i < s.sets) {
-      steps.push({ type: 'rest', dur: restSec(), title: '休憩', sub: `次：スクワット ${i + 1}/${s.sets}` });
+      steps.push({
+        type: 'rest', dur: restSec(), title: '休憩', sub: `次：スクワット ${i + 1}/${s.sets}`,
+        say: '休憩です', say10: `あと10秒。次はスクワット、${i + 1}セット目`,
+      });
     }
   }
-  steps.push({ type: 'rest', dur: restBeforePlankSec(), title: '休憩', sub: '床に移動して姿勢を作る（次：プランク）' });
-  steps.push({ type: 'plank', dur: s.plankSec, title: 'プランク', sub: `${s.plankSec}秒キープ` });
+  steps.push({
+    type: 'rest', dur: restBeforePlankSec(), title: '休憩', sub: '床に移動して姿勢を作る（次：プランク）',
+    say: '休憩です。床に移動して、プランクの姿勢を作りましょう', say10: 'あと10秒。次はプランクです',
+  });
+  steps.push({
+    type: 'plank', dur: s.plankSec, title: 'プランク', sub: `${s.plankSec}秒キープ`,
+    say: `プランク、${s.plankSec}秒キープ`, sayHalf: '半分です。その調子', say10: 'あと10秒',
+  });
   return steps;
 }
 const isCountdown = (step) => step.type !== 'squat';
@@ -650,15 +862,18 @@ let timerId = null;
 function cur() { return run.steps[run.idx]; }
 function stepElapsedMs() { return Math.max(0, (run.pausedAt ?? Date.now()) - run.stepStart); }
 
-function enterStep(idx, at) {
+// sayDelay：ステップに入ってから声を出すまでの待ち（直前の合図の音と重ならないように）
+function enterStep(idx, at, sayDelay = SAY_AFTER_END_MS) {
   run.idx = idx;
   run.stepStart = at;
   run.cueIdx = 0;
+  run.sayDelay = sayDelay;
   run.enteredAt = Date.now();
 }
 
 function startTraining() {
   initAudio();
+  initVoice();
   startKeepAlive();
   const now = Date.now();
   run = {
@@ -666,6 +881,7 @@ function startTraining() {
     idx: 0,
     stepStart: now + WARMUP_MS, // 音の準備を待ってから準備カウントを始める
     cueIdx: 0,
+    sayDelay: 0,
     enteredAt: now,
     pausedAt: null,
     startedAt: new Date(now),
@@ -680,28 +896,34 @@ function startTraining() {
   tick();
 }
 
-// カウントダウンの合図：残り5〜1秒の「ピッ」と、準備・休憩の0秒の「ピーーー」
-// （プランクの0秒は完了の音を鳴らすので、ここには入れない）
+// 合図の一覧（時刻の順）：
+//   残り5〜1秒の「ピッ」と、準備・休憩の0秒の「ピーーー」（プランクの0秒は完了の音なので入れない）
+//   声の案内：入ったとき・半分（40秒以上）・残り10秒（20秒以上）
 function cuesOf(step, stepStart) {
-  const endAt = stepStart + step.dur * 1000;
   const cues = [];
-  for (let s = Math.min(COUNTDOWN_SEC, step.dur); s >= 1; s--) cues.push({ at: endAt - s * 1000, kind: 'pip' });
-  if (step.type !== 'plank') cues.push({ at: endAt, kind: 'end' });
-  return cues;
+  const voice = settings.voice && settings.sound;
+  if (voice && step.say) cues.push({ at: stepStart + run.sayDelay, kind: 'say', text: step.say });
+  if (isCountdown(step)) {
+    const endAt = stepStart + step.dur * 1000;
+    if (voice && step.sayHalf && step.dur >= 40) cues.push({ at: stepStart + step.dur * 500, kind: 'say', text: step.sayHalf });
+    if (voice && step.say10 && step.dur >= 20) cues.push({ at: endAt - 10000, kind: 'say', text: step.say10 });
+    for (let s = Math.min(COUNTDOWN_SEC, step.dur); s >= 1; s--) cues.push({ at: endAt - s * 1000, kind: 'pip' });
+    if (step.type !== 'plank') cues.push({ at: endAt, kind: 'end' });
+  }
+  return cues.sort((a, b) => a.at - b.at);
 }
 
 // 鳴らす時刻が近づいた合図を、その時刻ちょうどに鳴るよう予約する
 function scheduleCues(now) {
-  const step = cur();
-  if (!isCountdown(step)) return;
-  const cues = cuesOf(step, run.stepStart);
+  const cues = cuesOf(cur(), run.stepStart);
   while (run.cueIdx < cues.length) {
     const c = cues[run.cueIdx];
     const wait = c.at - now;
     if (wait > CUE_LOOKAHEAD_MS) break;
     run.cueIdx++;
     if (wait < -300) continue; // 画面を離れていた間に過ぎた合図は鳴らさない
-    signal(c.kind, Math.max(0, wait) / 1000);
+    if (c.kind === 'say') speak(c.text, Math.max(0, wait) / 1000);
+    else signal(c.kind, Math.max(0, wait) / 1000);
   }
 }
 
@@ -798,9 +1020,9 @@ function onMainButton() {
   const now = Date.now();
   if (step.type === 'squat') {
     run.squat.push({ reps: step.reps, sec: Math.round((now - run.stepStart) / 1000) });
-    enterStep(run.idx + 1, now);
+    enterStep(run.idx + 1, now, 0);
   } else if (step.type === 'rest') {
-    enterStep(run.idx + 1, now);
+    enterStep(run.idx + 1, now, SAY_AFTER_START_MS);
     signal('start');
   }
   tick();
@@ -812,6 +1034,7 @@ function togglePause() {
     resume();
   } else {
     run.pausedAt = Date.now();
+    stopVoice();
     renderTraining();
   }
 }
@@ -823,6 +1046,7 @@ function resume() {
 }
 
 function stopRun() {
+  stopVoice();
   clearInterval(timerId);
   timerId = null;
   run = null;
@@ -861,8 +1085,12 @@ function abortTraining() {
 
 function finish(endAt) {
   const record = buildRecord('done', endAt);
-  const before = loadRecords()[record.date];
+  const beforeAll = loadRecords();
+  const before = beforeAll[record.date];
   const firstDoneToday = !(before && before.status === 'done'); // 同じ日の2回目ではお祝いしない
+  const monday = mondayOf(parseYmd(record.date));
+  const totalsBefore = calcTotals(beforeAll);
+  const weekBefore = weekStats(beforeAll, monday).done;
   saveRecord(record);
   const totalSec = Math.round((endAt - run.startedAt.getTime()) / 1000);
   stopRun();
@@ -870,15 +1098,28 @@ function finish(endAt) {
   show('screen-done');
   setThemeColor(PHASE_COLORS.done);
 
+  // その日に達成したことを集める（いちばん大きいものを主役に、残りは「さらに達成」）
+  const records = loadRecords();
+  const cels = [];
   const days = hist.current;
   const isMilestone = settings.milestones.includes(days);
   // 自己ベスト更新：これまでの最高（3日以上）を初めて超えた日だけ
   const isNewBest = hist.pastBest >= 3 && days === hist.pastBest + 1;
   if (firstDoneToday && (isMilestone || isNewBest)) {
-    celebrate(days, { milestone: isMilestone, newBest: isNewBest, pastBest: hist.pastBest });
+    cels.push(streakCel(days, { milestone: isMilestone, newBest: isNewBest, pastBest: hist.pastBest }));
+  }
+  if (weekBefore < 6 && weekStats(records, monday).done === 6) cels.push(weekCel(countPerfectWeeks(records)));
+  const totalsAfter = calcTotals(records);
+  crossedTotals(totalsBefore, totalsAfter).forEach((g) => cels.push(totalCel(g, totalsAfter)));
+
+  if (cels.length) {
+    showCelebration(cels[0], cels.slice(1));
+    speak(`おめでとうございます。${cels[0].say}`, 3);
   } else {
     signal('done');
+    speak(`おつかれさまでした。${days}日連続です`, 1.2);
   }
+  renderLevelUp(records);
 }
 
 function renderDone(record, totalSec) {
@@ -893,43 +1134,144 @@ function renderDone(record, totalSec) {
   $('done-streak').textContent = hist.current;
   setNextGoal($('done-next'), hist.current);
   setBestLine($('done-best'), hist);
+  setHTML($('done-week-note'), weekNoteHTML(records));
+  $('levelup').hidden = true;
   return hist;
+}
+
+/* ----- 少しずつ強くなる提案 -----
+   2週間（日曜を除く12日）すべて完了したら、回数か秒数を少し上げるか聞く。
+   答えたら（今のままでも）次は2週間後。勝手には変えない */
+const LEVELUP_DAYS = 14;
+function levelUpReady(records, today = new Date()) {
+  const ui = loadUi();
+  const t0 = startOfDay(today);
+  if (ui.levelUpAt && Math.round((t0 - parseYmd(ui.levelUpAt)) / 86400000) < LEVELUP_DAYS) return false;
+  if (settings.reps >= LIMITS.reps.max && settings.plankSec >= LIMITS.plankSec.max) return false;
+  for (let i = 0; i < LEVELUP_DAYS; i++) {
+    const d = addDays(t0, -i);
+    if (d.getDay() === 0) continue;
+    const r = records[ymd(d)];
+    if (!r || r.status !== 'done') return false;
+  }
+  return true;
+}
+function renderLevelUp(records) {
+  const box = $('levelup');
+  if (!levelUpReady(records)) { box.hidden = true; return; }
+  const s = settings;
+  const btns = [];
+  if (s.reps < LIMITS.reps.max) btns.push(`<button class="lu-btn" data-lu="reps">スクワット<br><b>${s.reps}→${s.reps + 1}回</b></button>`);
+  if (s.plankSec < LIMITS.plankSec.max) btns.push(`<button class="lu-btn" data-lu="plankSec">プランク<br><b>${s.plankSec}→${s.plankSec + 5}秒</b></button>`);
+  box.innerHTML =
+    '<p class="lu-title">2週間ずっと完了！</p>' +
+    '<p class="lu-text">体が慣れてきました。少し上げてみませんか？</p>' +
+    `<div class="lu-btns">${btns.join('')}</div>` +
+    '<button class="lu-keep" data-lu="keep">今のままでいい</button>';
+  box.hidden = false;
+}
+function onLevelUp(e) {
+  const btn = e.target.closest('[data-lu]');
+  if (!btn) return;
+  const kind = btn.dataset.lu;
+  saveUi({ levelUpAt: ymd(new Date()) });
+  const box = $('levelup');
+  if (kind === 'keep') {
+    box.innerHTML = '<p class="lu-text">わかりました。今のメニューで続けましょう。また2週間後に聞きますね。</p>';
+    return;
+  }
+  const step = kind === 'reps' ? 1 : 5;
+  settings[kind] = clampSetting(kind, settings[kind] + step);
+  saveSettings();
+  const what = kind === 'reps' ? `スクワット ${settings.reps}回` : `プランク ${settings.plankSec}秒`;
+  box.innerHTML = `<p class="lu-title">レベルアップ！</p><p class="lu-text">次回から <b>${what}</b> になります。きつければ設定でいつでも戻せます。</p>`;
 }
 
 /* =========================================================
    お祝い（メダル＋紙吹雪＋ファンファーレ）
-   連続日数のお祝いの日、または自己ベストを更新した日に出す
+   連続日数のお祝い・自己ベスト更新・パーフェクトウィーク・累計の節目に出す
    ========================================================= */
 let confettiId = null;
 
-function celebrate(days, { milestone = true, newBest = false, pastBest = 0 } = {}) {
+// 連続日数のお祝い（メダル）・自己ベスト更新
+function streakCel(days, { milestone = true, newBest = false, pastBest = 0 } = {}) {
   const medal = medalOf(days);
-  const big = milestone && days >= 30;
-  const card = $('cel-card');
-  card.className = `cel-card ${milestone ? medal.cls : 'best'}`;
+  const next = nextMilestone(days);
+  return {
+    cls: milestone ? medal.cls : 'best',
+    kicker: milestone ? 'おめでとう！' : '自己ベスト更新！',
+    medal: medalHTML(days, milestone ? '' : 'best'),
+    heading: `<b>${days}</b>日連続 達成！`,
+    tag: milestone ? `${medal.name}メダル獲得` : `これまでの最高 ${pastBest}日を超えました`,
+    msg: milestone ? (newBest ? `自己ベストも更新！\n${medal.msg}` : medal.msg) : '記録を塗り替えました。この調子で！',
+    next: next ? `次のメダル：${next}日連続（あと${next - days}日）` : '設定したメダルをすべて集めました！',
+    sound: milestone && days >= 30 ? 'grand' : 'milestone',
+    confetti: milestone ? medal.cls : 'best',
+    say: milestone ? `${days}日連続、達成です` : '自己ベスト更新です',
+    short: milestone ? `${days}日連続 ${medal.name}メダル` : `自己ベスト ${days}日連続`,
+  };
+}
+// パーフェクトウィーク
+function weekCel(count) {
+  return {
+    cls: 'week',
+    kicker: 'パーフェクトウィーク！',
+    medal: badgeHTML(String(count), '回目', 'week'),
+    heading: '<b>6</b>日 すべて完了！',
+    tag: '月〜土をやり切りました',
+    msg: count === 1 ? 'はじめてのパーフェクトウィーク！\n最高の1週間です。' : `${count}回目のパーフェクトウィーク！\n最高の1週間です。`,
+    next: '来週も6日そろえよう！',
+    sound: 'milestone',
+    confetti: 'week',
+    say: 'パーフェクトウィーク達成です',
+    short: `パーフェクトウィーク（${count}回目）`,
+  };
+}
+// 累計の節目
+function totalCel(g, totals) {
+  const L = goalLabel(g.key, g.n);
+  const nx = nextTotalGoals(totals).find((x) => x.key === g.key);
+  return {
+    cls: 'total',
+    kicker: '累計達成！',
+    medal: badgeHTML(L.num, L.unit, 'total'),
+    heading: `${g.name}<br><b>${L.big}</b>${L.unit} 突破！`,
+    tag: '連続が途切れても減らない記録',
+    msg: g.msg,
+    next: nx ? `次の節目：${g.name} ${goalLabel(g.key, nx.n).text}（あと${fmtGoalLeft(g.key, nx.left)}）` : 'すべての節目を達成しました！',
+    sound: 'milestone',
+    confetti: 'total',
+    say: `${g.name}${L.text}、達成です`,
+    short: `${g.name} ${L.text}`,
+  };
+}
 
-  $('cel-kicker').textContent = milestone ? 'おめでとう！' : '自己ベスト更新！';
-  $('cel-medal').innerHTML = medalHTML(days, milestone ? '' : 'best');
-  $('cel-days').textContent = days;
-  $('cel-tag').textContent = milestone ? `${medal.name}メダル獲得` : `これまでの最高 ${pastBest}日を超えました`;
-  $('cel-msg').textContent = milestone
-    ? (newBest ? `自己ベストも更新！\n${medal.msg}` : medal.msg)
-    : '記録を塗り替えました。この調子で！';
+function showCelebration(c, extras = []) {
+  $('cel-card').className = `cel-card ${c.cls}`;
+  $('cel-kicker').textContent = c.kicker;
+  $('cel-medal').innerHTML = c.medal;
+  $('cel-heading').innerHTML = c.heading;
+  $('cel-tag').textContent = c.tag;
+  $('cel-msg').textContent = c.msg;
+  $('cel-extra').innerHTML = extras.map((x) => `<li>${x.short}</li>`).join('');
+  $('cel-extra-wrap').hidden = extras.length === 0;
 
   const t = calcTotals(loadRecords());
   $('cel-totals').innerHTML =
-    `<div><b>${t.reps.toLocaleString('ja-JP')}回</b><small>スクワット</small></div>` +
+    `<div><b>${fmtReps(t.reps)}</b><small>スクワット</small></div>` +
     `<div><b>${fmtPlankTotal(t.plankSec)}</b><small>プランク</small></div>` +
     `<div><b>${t.days}日</b><small>実施日数</small></div>`;
-
-  const next = nextMilestone(days);
-  $('cel-next').textContent = next
-    ? `次のメダル：${next}日連続（あと${next - days}日）`
-    : '設定したメダルをすべて集めました！';
+  $('cel-next').textContent = c.next;
 
   $('celebrate').hidden = false;
-  signal(big ? 'grand' : 'milestone');
-  startConfetti(milestone ? medal.cls : 'best');
+  $('celebrate').scrollTop = 0;
+  signal(c.sound);
+  startConfetti(c.confetti);
+}
+
+// 設定の「お祝いを見てみる」でも使う
+function celebrate(days, opts) {
+  showCelebration(streakCel(days, opts));
 }
 
 function closeCelebration() {
@@ -944,6 +1286,8 @@ const CONFETTI = {
   gold:     { count: 260, ms: 6500, colors: ['#ffd43b', '#fab005', '#fff3bf', '#ffffff', '#f76707', '#e8590c'] },
   platinum: { count: 340, ms: 8000, colors: ['#ffffff', '#c5f6fa', '#99e9f2', '#e5dbff', '#ffd43b', '#f783ac'] },
   best:     { count: 200, ms: 5500, colors: ['#ff6b6b', '#ffa94d', '#ffd43b', '#ffffff', '#f76707', '#f06595'] },
+  week:     { count: 220, ms: 6000, colors: ['#51cf66', '#94d82d', '#ffffff', '#ffd43b', '#f76707', '#38d9a9'] },
+  total:    { count: 200, ms: 5500, colors: ['#f76707', '#ffa94d', '#ffd43b', '#ffffff', '#74c0fc', '#f06595'] },
 };
 
 function startConfetti(kind = 'bronze') {
@@ -1010,6 +1354,13 @@ $('btn-main').addEventListener('click', onMainButton);
 $('btn-pause').addEventListener('click', togglePause);
 $('btn-abort').addEventListener('click', abortTraining);
 $('btn-home').addEventListener('click', () => show('screen-home'));
+$('levelup').addEventListener('click', onLevelUp);
+$('month-sum').addEventListener('click', (e) => {
+  const btn = e.target.closest('.sum-close');
+  if (!btn) return;
+  saveUi({ summarySeen: btn.dataset.key });
+  $('month-sum').hidden = true;
+});
 
 // 記録
 $('cal-prev').addEventListener('click', () => {
@@ -1040,10 +1391,12 @@ document.querySelectorAll('.stepper').forEach((el) => {
 });
 $('set-sound').addEventListener('change', (e) => { settings.sound = e.target.checked; saveSettings(); });
 $('set-vibrate').addEventListener('change', (e) => { settings.vibrate = e.target.checked; saveSettings(); });
+$('set-voice').addEventListener('change', (e) => { settings.voice = e.target.checked; saveSettings(); });
 $('set-test').addEventListener('change', (e) => { settings.testMode = e.target.checked; saveSettings(); });
 $('btn-try-signal').addEventListener('click', () => {
   initAudio();
   signal('end');
+  speak('声の案内は、このように聞こえます', 1.6);
 });
 // お祝いの日数
 $('ms-list').addEventListener('click', (e) => {
@@ -1062,8 +1415,13 @@ $('ms-input').addEventListener('keydown', (e) => {
 let previewIdx = 0;
 $('btn-try-celebrate').addEventListener('click', () => {
   initAudio();
-  const list = settings.milestones.length ? settings.milestones : [7];
-  celebrate(list[previewIdx % list.length]);
+  // メダル → パーフェクトウィーク → 累計の節目 の順に見せる
+  const list = [
+    ...(settings.milestones.length ? settings.milestones : [7]).map((d) => () => streakCel(d)),
+    () => weekCel(1),
+    () => totalCel({ ...TOTAL_GOALS[0], n: 1000 }, { reps: 1000, plankSec: 0, days: 0 }),
+  ];
+  showCelebration(list[previewIdx % list.length]());
   previewIdx++;
 });
 $('cel-close').addEventListener('click', closeCelebration);
