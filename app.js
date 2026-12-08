@@ -41,6 +41,7 @@ const TICK_MS = 50;
 const WARMUP_MS = 700;      // 開始を押してから、スマホの音が鳴る準備ができるまで待つ
 const SAY_AFTER_END_MS = 1300;  // 「ピーーー」のあと、声を出すまでの待ち
 const SAY_AFTER_START_MS = 600; // 開始の「ピーン」のあと、声を出すまでの待ち
+const SAY5_LEAD_MS = 200;        // 「5秒前」の声は出だしが少し遅れるので、その分だけ早めに読ませる
 const SETTINGS_KEY = 'training.settings';
 const RECORDS_KEY = 'training.records';
 const UI_KEY = 'training.ui'; // 月のまとめを見たか・強さの提案に答えた日など（記録とは別）
@@ -840,7 +841,7 @@ function unlockScreen() {
    時間は「そのステップの開始時刻との差」で計算するので、
    画面ロックや他アプリへの切替でもズレない
    ========================================================= */
-// say … そのステップに入ったときの声、say10 … 残り10秒の声、sayHalf … 半分の声
+// say … そのステップに入ったときの声、say10 … 残り10秒の声、say5 … 残り5秒の声、sayHalf … 半分の声
 function buildSteps() {
   const s = settings;
   const steps = [{ type: 'prep', dur: s.prepSec, title: '準備', sub: `最初はスクワット 1/${s.sets}` }];
@@ -852,17 +853,17 @@ function buildSteps() {
     if (i < s.sets) {
       steps.push({
         type: 'rest', dur: restSec(), title: '休憩', sub: `次：スクワット ${i + 1}/${s.sets}`,
-        say: '休憩です', say10: `あと10秒。次はスクワット、${i + 1}セット目`,
+        say: '休憩です', say10: `あと10秒。次はスクワット、${i + 1}セット目`, say5: '5秒前',
       });
     }
   }
   steps.push({
     type: 'rest', dur: restBeforePlankSec(), title: '休憩', sub: '床に移動して姿勢を作る（次：プランク）',
-    say: '休憩です。床に移動して、プランクの姿勢を作りましょう', say10: 'あと10秒。次はプランクです',
+    say: '休憩です。床に移動して、プランクの姿勢を作りましょう', say10: 'あと10秒。次はプランクです', say5: '5秒前',
   });
   steps.push({
     type: 'plank', dur: s.plankSec, title: 'プランク', sub: `${s.plankSec}秒キープ`,
-    say: `プランク、${s.plankSec}秒キープ`, sayHalf: '半分です。その調子', say10: 'あと10秒',
+    say: `プランク、${s.plankSec}秒キープ`, sayHalf: '半分です。その調子', say10: 'あと10秒', say5: 'あと5秒',
   });
   return steps;
 }
@@ -910,7 +911,8 @@ function startTraining() {
 
 // 合図の一覧（時刻の順）：
 //   残り5〜1秒の「ピッ」と、準備・休憩の0秒の「ピーーー」（プランクの0秒は完了の音なので入れない）
-//   声の案内：入ったとき・半分（40秒以上）・残り10秒（20秒以上）
+//   声の案内：入ったとき・半分（40秒以上）・残り10秒（20秒以上）・残り5秒（10秒以上）
+//   残り5秒の声を出すときは、5秒の「ピッ」は鳴らさない（声と重ならないように。4〜1秒は今までどおり）
 function cuesOf(step, stepStart) {
   const cues = [];
   const voice = settings.voice && settings.sound;
@@ -919,7 +921,12 @@ function cuesOf(step, stepStart) {
     const endAt = stepStart + step.dur * 1000;
     if (voice && step.sayHalf && step.dur >= 40) cues.push({ at: stepStart + step.dur * 500, kind: 'say', text: step.sayHalf });
     if (voice && step.say10 && step.dur >= 20) cues.push({ at: endAt - 10000, kind: 'say', text: step.say10 });
-    for (let s = Math.min(COUNTDOWN_SEC, step.dur); s >= 1; s--) cues.push({ at: endAt - s * 1000, kind: 'pip' });
+    const say5 = voice && step.say5 && step.dur >= 10;
+    if (say5) cues.push({ at: endAt - 5000 - SAY5_LEAD_MS, kind: 'say', text: step.say5 });
+    for (let s = Math.min(COUNTDOWN_SEC, step.dur); s >= 1; s--) {
+      if (say5 && s === 5) continue;
+      cues.push({ at: endAt - s * 1000, kind: 'pip' });
+    }
     if (step.type !== 'plank') cues.push({ at: endAt, kind: 'end' });
   }
   return cues.sort((a, b) => a.at - b.at);
