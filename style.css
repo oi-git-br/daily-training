@@ -329,6 +329,10 @@ h2.section + .card { margin-top: 8px; }
 .ms-msg { margin-top: 6px; font-size: 13px; color: #ff8787; }
 .ms-msg:empty { display: none; }
 .ms-try { margin-top: 12px; padding: 4px 0; border-top: 1px solid var(--line); }
+.sync-status { margin-top: 12px; font-size: 15px; white-space: pre-line; }
+.sync-btns { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; border-top: 1px solid var(--line); }
+.sync-info { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.sync-info:empty { display: none; }
 
 /* ===== 下のタブ ===== */
 #tabbar {

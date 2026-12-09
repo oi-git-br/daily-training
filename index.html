@@ -208,6 +208,24 @@
       </label>
     </div>
 
+    <h2 class="section">記録の自動保存</h2>
+    <div class="card ms-card">
+      <p class="ms-lead">トレーニングが終わるたびに、記録を GitHub の非公開の保管場所に自動で保存します。Chrome のデータを消しても、合言葉をもう一度貼り付ければ記録が戻ります。</p>
+      <div id="sync-off" class="ms-add">
+        <input id="sync-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="合言葉（トークン）" aria-label="GitHub の合言葉（トークン）">
+        <button id="sync-save" class="ms-add-btn">始める</button>
+      </div>
+      <div id="sync-on" hidden>
+        <p id="sync-status" class="sync-status"></p>
+        <div class="sync-btns">
+          <button id="sync-now" class="text-btn">今すぐ保存する</button>
+          <button id="sync-forget" class="text-btn danger">自動保存をやめる</button>
+        </div>
+      </div>
+      <p id="sync-info" class="sync-info" aria-live="polite"></p>
+      <p id="sync-msg" class="ms-msg" aria-live="polite"></p>
+    </div>
+
     <h2 class="section">データ</h2>
     <div class="card list">
       <div class="row"><button id="btn-export" class="text-btn">記録を書き出す（バックアップ）</button></div>
@@ -215,7 +233,7 @@
       <div class="row"><button id="btn-clear" class="text-btn danger">記録をすべて消す</button></div>
     </div>
     <input type="file" id="import-file" accept="application/json,.json" hidden>
-    <p class="note">記録はこのスマホの中だけに保存されています。機種変更の前には書き出しておいてください。</p>
+    <p class="note">記録はこのスマホの中と、自動保存を始めた場合は GitHub の非公開の保管場所にだけ保存されます。</p>
   </section>
 
   <!-- トレーニング中 -->
