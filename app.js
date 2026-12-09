@@ -45,6 +45,7 @@ const SAY5_LEAD_MS = 200;        // 「5秒前」の声は出だしが少し遅�
 const SETTINGS_KEY = 'training.settings';
 const RECORDS_KEY = 'training.records';
 const UI_KEY = 'training.ui'; // 月のまとめを見たか・強さの提案に答えた日など（記録とは別）
+const SYNC_KEY = 'training.sync'; // GitHub への自動保存（合言葉・最後に保存した時刻。バックアップには入れない）
 
 const LIGHT_HOME_COLOR = '#f4f5f7';
 const PHASE_COLORS = { home: '#121417', prep: '#3a4048', work: '#d9480f', rest: '#1971c2', done: '#2b8a3e' };
@@ -138,6 +139,148 @@ function saveRecord(rec) {
   if (old && old.status === 'done' && rec.status !== 'done') return;
   all[rec.date] = rec;
   saveRecords(all);
+}
+
+/* =========================================================
+   記録の自動保存（GitHub の非公開の保管場所）
+   トレーニングが終わるたびに、端末の記録と GitHub の記録を合わせて両方に保存する。
+   Chrome のデータを消しても、合言葉（トークン）を入れ直せば GitHub から記録が戻る。
+   ========================================================= */
+const SYNC_REPO = 'oi-git-br/daily-training-notes';
+const SYNC_PATH = 'dev/training-records.json';
+const SYNC_URL = `https://api.github.com/repos/${SYNC_REPO}/contents/${SYNC_PATH}`;
+const SYNC_WHO = { name: 'oi-git-br', email: '292185877+oi-git-br@users.noreply.github.com' };
+
+function loadSync() {
+  try {
+    const o = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}');
+    return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+  } catch {
+    return {};
+  }
+}
+function saveSync(patch) {
+  localStorage.setItem(SYNC_KEY, JSON.stringify({ ...loadSync(), ...patch }));
+}
+const syncOn = () => !!loadSync().token;
+
+// 日付の順に並べた形にする（比べるときと保存するときに使う）
+function sortedRecords(all) {
+  const out = {};
+  Object.keys(all).sort().forEach((d) => {
+    if (isValidRecord(all[d])) out[d] = cleanRecord(all[d]);
+  });
+  return out;
+}
+// 2つの記録を合わせる。同じ日は「完了」を優先し、同じなら終わった時刻が新しいほう
+function mergeRecords(a, b) {
+  const out = { ...a };
+  for (const [d, r] of Object.entries(b)) {
+    if (!isValidRecord(r)) continue;
+    const o = out[d];
+    if (!isValidRecord(o) || (r.status !== o.status ? r.status === 'done' : String(r.finishedAt) > String(o.finishedAt))) out[d] = r;
+  }
+  return sortedRecords(out);
+}
+
+class SyncError extends Error {}
+function syncHeaders(token) {
+  return { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+}
+function syncFail(status) {
+  if (status === 401) return new SyncError('合言葉が正しくないか、期限が切れています。作り直して貼り付けてください。');
+  if (status === 403 || status === 404) return new SyncError('合言葉に保管場所への読み書きが許可されていません。作り方を確かめてください。');
+  return new SyncError(`GitHub から返事がありませんでした（${status}）。あとでもう一度保存します。`);
+}
+async function syncFetch(url, opts) {
+  try {
+    return await fetch(url, { cache: 'no-store', ...opts });
+  } catch {
+    throw new SyncError('電波がないため保存できませんでした。次に開いたときに保存します。');
+  }
+}
+// GitHub の記録を読む（まだファイルが無ければ空）
+async function ghRead(token) {
+  const res = await syncFetch(`${SYNC_URL}?ref=main&t=${Date.now()}`, { headers: syncHeaders(token) });
+  if (res.status === 404) {
+    // ファイルが無いのか、保管場所に入れないのかを見分ける
+    const repo = await syncFetch(`https://api.github.com/repos/${SYNC_REPO}`, { headers: syncHeaders(token) });
+    if (!repo.ok) throw syncFail(repo.status);
+    return { sha: null, records: {} };
+  }
+  if (!res.ok) throw syncFail(res.status);
+  const j = await res.json();
+  const bin = atob(String(j.content || '').replace(/\s/g, ''));
+  const text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  let list = [];
+  try {
+    const data = JSON.parse(text);
+    list = Array.isArray(data) ? data : (data && data.records) || [];
+  } catch {
+    list = [];
+  }
+  const records = {};
+  (Array.isArray(list) ? list : []).filter(isValidRecord).forEach((r) => { records[r.date] = cleanRecord(r); });
+  return { sha: j.sha, records };
+}
+// GitHub に記録を書く。ほかで先に書き換えられていたら false
+async function ghWrite(token, records, sha) {
+  const data = { app: 'daily-training', version: 1, savedAt: localISO(new Date()), records: Object.values(records) };
+  const bytes = new TextEncoder().encode(JSON.stringify(data, null, 1));
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  const body = { message: `記録を保存（${ymd(new Date())}）`, content: btoa(bin), branch: 'main', committer: SYNC_WHO, author: SYNC_WHO };
+  if (sha) body.sha = sha;
+  const res = await syncFetch(SYNC_URL, { method: 'PUT', headers: { ...syncHeaders(token), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (res.status === 409 || res.status === 422) return false;
+  if (!res.ok) throw syncFail(res.status);
+  return true;
+}
+
+let syncing = null;
+// 端末と GitHub の記録を合わせて、両方を同じにする
+function syncNow() {
+  if (!syncOn()) return Promise.resolve(false);
+  if (!syncing) syncing = doSync().finally(() => { syncing = null; });
+  return syncing;
+}
+async function doSync() {
+  const token = loadSync().token;
+  saveSync({ pending: true });
+  try {
+    for (let i = 0; i < 3; i++) {
+      const remote = await ghRead(token);
+      const replace = !!loadSync().replace; // 「記録をすべて消す」のあとは GitHub 側も端末に合わせる
+      const local = sortedRecords(loadRecords());
+      const merged = replace ? local : mergeRecords(local, remote.records);
+      const restored = Object.keys(merged).length - Object.keys(local).length;
+      if (JSON.stringify(merged) !== JSON.stringify(local)) {
+        saveRecords(merged);
+        refreshAfterSync();
+      }
+      if (remote.sha && JSON.stringify(merged) === JSON.stringify(sortedRecords(remote.records))) {
+        saveSync({ pending: false, replace: false, lastAt: localISO(new Date()), error: '' });
+        renderSync(restored);
+        return true;
+      }
+      if (!(await ghWrite(token, merged, remote.sha))) continue; // 書いている間にほかで変わった：読み直す
+      if (JSON.stringify(sortedRecords(loadRecords())) !== JSON.stringify(merged)) continue; // 書いている間に端末の記録が増えた
+      saveSync({ pending: false, replace: false, lastAt: localISO(new Date()), error: '' });
+      renderSync(restored);
+      return true;
+    }
+    throw new SyncError('うまく保存できませんでした。あとでもう一度保存します。');
+  } catch (e) {
+    saveSync({ error: e instanceof SyncError ? e.message : '保存できませんでした。あとでもう一度保存します。' });
+    renderSync();
+    return false;
+  }
+}
+// GitHub から記録が戻ったら、表示を作り直す（トレーニング中は触らない）
+function refreshAfterSync() {
+  if (run) return;
+  if ($('screen-home').classList.contains('active')) renderHome();
+  if ($('screen-records').classList.contains('active')) renderRecords();
 }
 function isValidRecord(r) {
   return !!r && typeof r === 'object' &&
@@ -632,6 +775,7 @@ function renderSettings() {
   $('set-test').checked = settings.testMode;
   $('set-light').checked = settings.lightTheme;
   renderMilestones();
+  renderSync();
 }
 
 function renderMilestones() {
@@ -658,6 +802,48 @@ function addMilestone() {
     input.value = '';
   }
   $('ms-msg').textContent = msg;
+}
+
+// 設定の「記録の自動保存」の表示。restored … GitHub から戻った日数
+function renderSync(restored = 0) {
+  const s = loadSync();
+  $('sync-off').hidden = !!s.token;
+  $('sync-on').hidden = !s.token;
+  if (!s.token) return;
+  let text = '保存先：GitHub（非公開）';
+  if (s.lastAt) {
+    const d = new Date(s.lastAt);
+    text += `\n最後に保存：${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  } else {
+    text += '\nまだ保存していません';
+  }
+  $('sync-status').textContent = text;
+  $('sync-msg').textContent = s.error || '';
+  if (restored > 0) $('sync-info').textContent = `GitHub から ${restored}日分の記録を戻しました。`;
+}
+
+async function startSync() {
+  const token = $('sync-token').value.trim();
+  if (!token) {
+    $('sync-msg').textContent = '合言葉を貼り付けてください';
+    return;
+  }
+  $('sync-msg').textContent = '';
+  $('sync-info').textContent = '確かめています…';
+  $('sync-save').disabled = true;
+  saveSync({ token, lastAt: '', error: '', replace: false });
+  const ok = await syncNow();
+  $('sync-save').disabled = false;
+  if (ok) {
+    $('sync-token').value = '';
+    if (!$('sync-info').textContent.startsWith('GitHub から')) $('sync-info').textContent = '自動保存を始めました。';
+  } else {
+    const err = loadSync().error;
+    localStorage.removeItem(SYNC_KEY);
+    renderSync();
+    $('sync-msg').textContent = err;
+    $('sync-info').textContent = '';
+  }
 }
 
 function exportBackup() {
@@ -693,6 +879,7 @@ async function importBackup(file) {
   const all = loadRecords();
   valid.forEach((r) => { all[r.date] = r; });
   saveRecords(all);
+  syncNow();
   if (hasSettings) {
     settings = normalizeSettings(data.settings);
     saveSettings();
@@ -844,7 +1031,7 @@ function unlockScreen() {
 // say … そのステップに入ったときの声、say10 … 残り10秒の声、say5 … 残り5秒の声、sayHalf … 半分の声
 function buildSteps() {
   const s = settings;
-  const steps = [{ type: 'prep', dur: s.prepSec, title: '準備', sub: `最初はスクワット 1/${s.sets}` }];
+  const steps = [{ type: 'prep', dur: s.prepSec, title: '準備', sub: `最初はスクワット 1/${s.sets}`, say5: '5秒前' }];
   for (let i = 1; i <= s.sets; i++) {
     steps.push({
       type: 'squat', reps: s.reps, title: `スクワット ${i}/${s.sets}`, sub: `${s.reps}回`,
@@ -911,7 +1098,7 @@ function startTraining() {
 
 // 合図の一覧（時刻の順）：
 //   残り5〜1秒の「ピッ」と、準備・休憩の0秒の「ピーーー」（プランクの0秒は完了の音なので入れない）
-//   声の案内：入ったとき・半分（40秒以上）・残り10秒（20秒以上）・残り5秒（10秒以上）
+//   声の案内：入ったとき・半分（40秒以上）・残り10秒（20秒以上）・残り5秒（10秒以上。準備は5秒以上）
 //   残り5秒の声を出すときは、5秒の「ピッ」は鳴らさない（声と重ならないように。4〜1秒は今までどおり）
 function cuesOf(step, stepStart) {
   const cues = [];
@@ -921,7 +1108,7 @@ function cuesOf(step, stepStart) {
     const endAt = stepStart + step.dur * 1000;
     if (voice && step.sayHalf && step.dur >= 40) cues.push({ at: stepStart + step.dur * 500, kind: 'say', text: step.sayHalf });
     if (voice && step.say10 && step.dur >= 20) cues.push({ at: endAt - 10000, kind: 'say', text: step.say10 });
-    const say5 = voice && step.say5 && step.dur >= 10;
+    const say5 = voice && step.say5 && step.dur >= (step.type === 'prep' ? 5 : 10);
     if (say5) cues.push({ at: endAt - 5000 - SAY5_LEAD_MS, kind: 'say', text: step.say5 });
     for (let s = Math.min(COUNTDOWN_SEC, step.dur); s >= 1; s--) {
       if (say5 && s === 5) continue;
@@ -1097,7 +1284,10 @@ function abortTraining() {
   tick();
   if (!run) return;
   const rec = buildRecord('partial', Date.now());
-  if (rec.squat.length > 0 || rec.plank.sec > 0) saveRecord(rec); // 何もしていなければ残さない
+  if (rec.squat.length > 0 || rec.plank.sec > 0) { // 何もしていなければ残さない
+    saveRecord(rec);
+    syncNow();
+  }
   stopRun();
   show('screen-home');
 }
@@ -1111,6 +1301,7 @@ function finish(endAt) {
   const totalsBefore = calcTotals(beforeAll);
   const weekBefore = weekStats(beforeAll, monday).done;
   saveRecord(record);
+  syncNow();
   const totalSec = Math.round((endAt - run.startedAt.getTime()) / 1000);
   stopRun();
   const hist = renderDone(record, totalSec);
@@ -1452,6 +1643,18 @@ $('btn-try-celebrate').addEventListener('click', () => {
 $('cel-close').addEventListener('click', closeCelebration);
 
 $('btn-export').addEventListener('click', exportBackup);
+$('sync-save').addEventListener('click', startSync);
+$('sync-now').addEventListener('click', async () => {
+  $('sync-info').textContent = '保存しています…';
+  const ok = await syncNow();
+  if ($('sync-info').textContent === '保存しています…') $('sync-info').textContent = ok ? '保存しました。' : '';
+});
+$('sync-forget').addEventListener('click', () => {
+  if (!confirm('この端末から合言葉を消して、自動保存をやめます。\nGitHub に保存した記録は残ります。よろしいですか？')) return;
+  localStorage.removeItem(SYNC_KEY);
+  $('sync-info').textContent = '';
+  renderSync();
+});
 $('btn-import').addEventListener('click', () => $('import-file').click());
 $('import-file').addEventListener('change', (e) => {
   const file = e.target.files[0];
@@ -1459,8 +1662,13 @@ $('import-file').addEventListener('change', (e) => {
   if (file) importBackup(file);
 });
 $('btn-clear').addEventListener('click', () => {
-  if (!confirm('すべての記録を消します。元に戻せません。\n（先に「記録を書き出す」でバックアップできます）\nよろしいですか？')) return;
+  const also = syncOn() ? '\nGitHub に自動保存している記録も消えます。' : '';
+  if (!confirm(`すべての記録を消します。元に戻せません。${also}\n（先に「記録を書き出す」でバックアップできます）\nよろしいですか？`)) return;
   localStorage.removeItem(RECORDS_KEY);
+  if (syncOn()) {
+    saveSync({ replace: true });
+    syncNow();
+  }
   alert('記録を消しました。');
 });
 
@@ -1477,6 +1685,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 show('screen-home');
+
+// 開いたときと電波が戻ったときに、GitHub と記録を合わせる（消えていた記録もここで戻る）
+syncNow();
+window.addEventListener('online', () => { if (loadSync().pending) syncNow(); });
 
 // オフラインでも起動できるようにする（ステップ6）
 if ('serviceWorker' in navigator) {
