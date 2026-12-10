@@ -989,7 +989,7 @@ function initVoice() {
   u.volume = 0;
   speechSynthesis.speak(u);
 }
-function speak(text, at = 0) {
+function speak(text, at = 0, { keep = false } = {}) {
   if (!hasVoice() || !settings.voice || !settings.sound) return;
   const go = () => {
     const u = new SpeechSynthesisUtterance(text);
@@ -997,7 +997,7 @@ function speak(text, at = 0) {
     const v = speechSynthesis.getVoices().find((x) => /^ja/i.test(x.lang));
     if (v) u.voice = v;
     u.rate = 1.05;
-    speechSynthesis.cancel(); // 前の案内が残っていたら切り替える
+    if (!keep) speechSynthesis.cancel(); // 前の案内が残っていたら切り替える
     speechSynthesis.speak(u);
   };
   if (at > 0.005) setTimeout(go, at * 1000);
@@ -1073,11 +1073,14 @@ function enterStep(idx, at, sayDelay = SAY_AFTER_END_MS) {
 
 function startTraining() {
   initAudio();
-  initVoice();
   startKeepAlive();
   const now = Date.now();
+  const steps = buildSteps();
+  // 準備の「5秒前」は、開始を押した瞬間に読ませる（予約すると、スマホによっては声が遅れて0秒ごろに出てしまうため）
+  if (steps[0].say5 && settings.voice && settings.sound) speak(steps[0].say5, 0, { keep: true });
+  else initVoice();
   run = {
-    steps: buildSteps(),
+    steps,
     idx: 0,
     stepStart: now + WARMUP_MS, // 音の準備を待ってから準備カウントを始める
     cueIdx: 0,
@@ -1098,7 +1101,7 @@ function startTraining() {
 
 // 合図の一覧（時刻の順）：
 //   残り5〜1秒の「ピッ」と、準備・休憩の0秒の「ピーーー」（プランクの0秒は完了の音なので入れない）
-//   声の案内：入ったとき・半分（40秒以上）・残り10秒（20秒以上）・残り5秒（10秒以上。準備は5秒以上）
+//   声の案内：入ったとき・半分（40秒以上）・残り10秒（20秒以上）・残り5秒（10秒以上。準備は開始を押した瞬間に読む）
 //   残り5秒の声を出すときは、5秒の「ピッ」は鳴らさない（声と重ならないように。4〜1秒は今までどおり）
 function cuesOf(step, stepStart) {
   const cues = [];
@@ -1109,7 +1112,7 @@ function cuesOf(step, stepStart) {
     if (voice && step.sayHalf && step.dur >= 40) cues.push({ at: stepStart + step.dur * 500, kind: 'say', text: step.sayHalf });
     if (voice && step.say10 && step.dur >= 20) cues.push({ at: endAt - 10000, kind: 'say', text: step.say10 });
     const say5 = voice && step.say5 && step.dur >= (step.type === 'prep' ? 5 : 10);
-    if (say5) cues.push({ at: endAt - 5000 - SAY5_LEAD_MS, kind: 'say', text: step.say5 });
+    if (say5 && step.type !== 'prep') cues.push({ at: endAt - 5000 - SAY5_LEAD_MS, kind: 'say', text: step.say5 });
     for (let s = Math.min(COUNTDOWN_SEC, step.dur); s >= 1; s--) {
       if (say5 && s === 5) continue;
       cues.push({ at: endAt - s * 1000, kind: 'pip' });
