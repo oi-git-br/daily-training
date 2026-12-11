@@ -140,7 +140,11 @@ h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
   bottom: calc(var(--tab-h) + 12px + var(--safe-b));
   z-index: 1;
   margin-top: auto;
+  /* 余った高さがあればボタンを大きくする（最大 200px） */
+  flex: 1 0 auto;
   min-height: 92px;
+  max-height: 200px;
+  font-size: 40px;
   box-shadow: 0 0 0 14px var(--bg);
 }
 
