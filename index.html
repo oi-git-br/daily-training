@@ -25,7 +25,6 @@
     <p id="home-date" class="date"></p>
     <div class="badges">
       <span id="home-done-badge" class="badge good" hidden>今日は完了しました</span>
-      <span id="home-test-badge" class="badge" hidden>テストモード：休憩5秒</span>
     </div>
 
     <div id="welcome" class="welcome" hidden></div>
@@ -177,19 +176,9 @@
       </div>
     </div>
 
-    <h2 class="section">連続日数のお祝い</h2>
-    <div class="card ms-card">
-      <p class="ms-lead">連続日数がこの日数に届いた日に、完了画面でメダルを渡してお祝いします（7日からシルバー、30日からゴールド、100日からプラチナ）。消すときは日数を押してください。</p>
-      <div id="ms-list" class="ms-list"></div>
-      <div class="ms-add">
-        <input id="ms-input" type="number" inputmode="numeric" min="2" max="9999" placeholder="日数を入力" aria-label="お祝いする日数">
-        <button id="ms-add-btn" class="ms-add-btn">追加</button>
-      </div>
-      <p id="ms-msg" class="ms-msg" aria-live="polite"></p>
-      <div class="ms-try">
-        <button id="btn-try-celebrate" class="text-btn">お祝いを見てみる</button>
-        <p class="ms-try-note">押すたびに、次のお祝い（メダル→パーフェクトウィーク→累計）を表示します</p>
-      </div>
+    <h2 class="section">お祝い</h2>
+    <div class="card list">
+      <div class="row"><button class="sheet-open" data-sheet="sheet-ms">連続日数のお祝い<span aria-hidden="true">›</span></button></div>
     </div>
 
     <h2 class="section">見た目</h2>
@@ -200,47 +189,83 @@
       </label>
     </div>
 
-    <h2 class="section">動作確認</h2>
+    <h2 class="section">記録の保存</h2>
     <div class="card list">
-      <label class="row">
-        <span>テストモード<br><small>休憩をすべて5秒にする</small></span>
-        <input type="checkbox" id="set-test" class="switch">
-      </label>
-    </div>
-
-    <h2 class="section">記録の自動保存</h2>
-    <div class="card ms-card">
-      <p class="ms-lead">トレーニングが終わるたびに、記録を GitHub の非公開の保管場所に自動で保存します。Chrome のデータを消しても、合言葉をもう一度貼り付ければ記録が戻ります。</p>
-      <div id="sync-off" class="ms-add">
-        <input id="sync-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="合言葉（トークン）" aria-label="GitHub の合言葉（トークン）">
-        <button id="sync-save" class="ms-add-btn">始める</button>
-      </div>
-      <div id="sync-on" hidden>
-        <p id="sync-status" class="sync-status"></p>
-        <div class="sync-btns">
-          <button id="sync-now" class="text-btn">今すぐ保存する</button>
-          <button id="sync-forget" class="text-btn danger">自動保存をやめる</button>
-        </div>
-      </div>
-      <p id="sync-info" class="sync-info" aria-live="polite"></p>
-      <p id="sync-msg" class="ms-msg" aria-live="polite"></p>
-    </div>
-
-    <h2 class="section">データ</h2>
-    <div class="card list">
-      <div class="row"><button id="btn-export" class="text-btn">記録を書き出す（バックアップ）</button></div>
-      <div class="row"><button id="btn-import" class="text-btn">バックアップから読み込む</button></div>
-      <div class="row"><button id="btn-clear" class="text-btn danger">記録をすべて消す</button></div>
+      <div class="row"><button class="sheet-open" data-sheet="sheet-sync">記録の自動保存<span aria-hidden="true">›</span></button></div>
+      <div class="row"><button class="sheet-open" data-sheet="sheet-data">データ（バックアップ）<span aria-hidden="true">›</span></button></div>
     </div>
     <input type="file" id="import-file" accept="application/json,.json" hidden>
-    <p class="note">記録はこのスマホの中と、自動保存を始めた場合は GitHub の非公開の保管場所にだけ保存されます。</p>
   </section>
+
+  <!-- 設定から開く窓：連続日数のお祝い -->
+  <div id="sheet-ms" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-ms-title" hidden>
+    <div class="sheet-box">
+      <div class="sheet-head">
+        <h2 id="sheet-ms-title">連続日数のお祝い</h2>
+        <button class="sheet-close">閉じる</button>
+      </div>
+      <div class="card ms-card">
+        <p class="ms-lead">連続日数がこの日数に届いた日に、完了画面でメダルを渡してお祝いします（7日からシルバー、30日からゴールド、100日からプラチナ）。消すときは日数を押してください。</p>
+        <div id="ms-list" class="ms-list"></div>
+        <div class="ms-add">
+          <input id="ms-input" type="number" inputmode="numeric" min="2" max="9999" placeholder="日数を入力" aria-label="お祝いする日数">
+          <button id="ms-add-btn" class="ms-add-btn">追加</button>
+        </div>
+        <p id="ms-msg" class="ms-msg" aria-live="polite"></p>
+        <div class="ms-try">
+          <button id="btn-try-celebrate" class="text-btn">お祝いを見てみる</button>
+          <p class="ms-try-note">押すたびに、次のお祝い（メダル→パーフェクトウィーク→累計）を表示します</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設定から開く窓：記録の自動保存 -->
+  <div id="sheet-sync" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-sync-title" hidden>
+    <div class="sheet-box">
+      <div class="sheet-head">
+        <h2 id="sheet-sync-title">記録の自動保存</h2>
+        <button class="sheet-close">閉じる</button>
+      </div>
+      <div class="card ms-card">
+        <p class="ms-lead">トレーニングが終わるたびに、記録を GitHub の非公開の保管場所に自動で保存します。Chrome のデータを消しても、合言葉をもう一度貼り付ければ記録が戻ります。</p>
+        <div id="sync-off" class="ms-add">
+          <input id="sync-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="合言葉（トークン）" aria-label="GitHub の合言葉（トークン）">
+          <button id="sync-save" class="ms-add-btn">始める</button>
+        </div>
+        <div id="sync-on" hidden>
+          <p id="sync-status" class="sync-status"></p>
+          <div class="sync-btns">
+            <button id="sync-now" class="text-btn">今すぐ保存する</button>
+            <button id="sync-forget" class="text-btn danger">自動保存をやめる</button>
+          </div>
+        </div>
+        <p id="sync-info" class="sync-info" aria-live="polite"></p>
+        <p id="sync-msg" class="ms-msg" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設定から開く窓：データ（バックアップ） -->
+  <div id="sheet-data" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-data-title" hidden>
+    <div class="sheet-box">
+      <div class="sheet-head">
+        <h2 id="sheet-data-title">データ（バックアップ）</h2>
+        <button class="sheet-close">閉じる</button>
+      </div>
+      <div class="card list">
+        <div class="row"><button id="btn-export" class="text-btn">記録を書き出す（バックアップ）</button></div>
+        <div class="row"><button id="btn-import" class="text-btn">バックアップから読み込む</button></div>
+        <div class="row"><button id="btn-clear" class="text-btn danger">記録をすべて消す</button></div>
+      </div>
+      <p class="note">記録はこのスマホの中と、自動保存を始めた場合は GitHub の非公開の保管場所にだけ保存されます。</p>
+    </div>
+  </div>
 
   <!-- トレーニング中 -->
   <section id="screen-training" class="screen" data-phase="prep">
     <div class="t-top">
       <button id="btn-pause" class="small-btn">一時停止</button>
-      <span id="t-test-badge" class="badge" hidden>テスト</span>
       <button id="btn-abort" class="small-btn">中止</button>
     </div>
     <div class="t-main">

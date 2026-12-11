@@ -13,7 +13,6 @@ const DEFAULTS = {
   sound: true,
   vibrate: true,
   voice: true,            // 声の案内（セット開始・休憩・残り10秒など）
-  testMode: false,        // 休憩をすべて5秒にする（動作確認用）
   lightTheme: false,      // 明るい色の画面にする（標準は黒）
   milestones: [3, 7, 14, 30, 50, 100, 300, 1000], // 連続日数がこの日数に届いたらお祝いする
 };
@@ -31,7 +30,6 @@ const LIMITS = {
   restSec:            { min: 30, max: 120, step: 5, unit: '秒' },
   restBeforePlankSec: { min: 30, max: 120, step: 5, unit: '秒' },
 };
-const TEST_REST_SEC = 5;
 const SQUAT_EST_SEC = 30;   // 所要時間の目安と進み具合バーに使うスクワット1セットの目安
 const TAP_GUARD_MS = 800;   // 画面が切り替わった直後の押し間違いを防ぐ
 const COUNTDOWN_SEC = 5;    // 残り何秒から1秒ごとに「ピッ」を鳴らすか
@@ -68,7 +66,7 @@ function normalizeSettings(obj) {
   const s = { ...DEFAULTS, milestones: DEFAULTS.milestones.slice() };
   if (obj && typeof obj === 'object') {
     for (const k of Object.keys(LIMITS)) if (k in obj) s[k] = clampSetting(k, obj[k]);
-    for (const k of ['sound', 'vibrate', 'voice', 'testMode', 'lightTheme']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
+    for (const k of ['sound', 'vibrate', 'voice', 'lightTheme']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
     if (Array.isArray(obj.milestones)) {
       const list = obj.milestones.slice();
       const rev = Number(obj.milestoneRev) || 1;
@@ -115,8 +113,8 @@ function saveUi(patch) {
   localStorage.setItem(UI_KEY, JSON.stringify({ ...loadUi(), ...patch }));
 }
 
-const restSec = () => (settings.testMode ? TEST_REST_SEC : settings.restSec);
-const restBeforePlankSec = () => (settings.testMode ? TEST_REST_SEC : settings.restBeforePlankSec);
+const restSec = () => settings.restSec;
+const restBeforePlankSec = () => settings.restBeforePlankSec;
 
 /* =========================================================
    記録（1日1件。{ "2026-11-30": {...}, ... } の形で保存）
@@ -548,7 +546,6 @@ function renderHome() {
 
   $('home-date').textContent = dayLabel(now);
   $('home-done-badge').hidden = !(todayRec && todayRec.status === 'done');
-  $('home-test-badge').hidden = !settings.testMode;
   $('rest-day').hidden = !isSunday;
   const streak = calcStreak(records, now);
   $('home-streak').textContent = streak;
@@ -772,7 +769,6 @@ function renderSettings() {
   $('set-vibrate').checked = settings.vibrate;
   $('set-voice').checked = settings.voice;
   $('set-voice').closest('.row').hidden = !hasVoice();
-  $('set-test').checked = settings.testMode;
   $('set-light').checked = settings.lightTheme;
   renderMilestones();
   renderSync();
@@ -1091,7 +1087,6 @@ function startTraining() {
     squat: [],
     extra: new Date(now).getDay() === 0,
   };
-  $('t-test-badge').hidden = !settings.testMode;
   lockScreen();
   show('screen-training');
   clearInterval(timerId);
@@ -1605,7 +1600,6 @@ document.querySelectorAll('.stepper').forEach((el) => {
 $('set-sound').addEventListener('change', (e) => { settings.sound = e.target.checked; saveSettings(); });
 $('set-vibrate').addEventListener('change', (e) => { settings.vibrate = e.target.checked; saveSettings(); });
 $('set-voice').addEventListener('change', (e) => { settings.voice = e.target.checked; saveSettings(); });
-$('set-test').addEventListener('change', (e) => { settings.testMode = e.target.checked; saveSettings(); });
 $('set-light').addEventListener('change', (e) => {
   settings.lightTheme = e.target.checked;
   saveSettings();
@@ -1644,6 +1638,33 @@ $('btn-try-celebrate').addEventListener('click', () => {
   previewIdx++;
 });
 $('cel-close').addEventListener('click', closeCelebration);
+
+/* ----- 設定：見出しを押すと開く窓（記録の自動保存・データ） ----- */
+// スマホの「戻る」でも閉じられるように、開いたときに履歴を1つ足す
+function openSheet(id) {
+  closeSheets();
+  $(id).hidden = false;
+  document.body.style.overflow = 'hidden';
+  history.pushState({ sheet: id }, '');
+}
+function closeSheets() {
+  document.querySelectorAll('.sheet').forEach((el) => { el.hidden = true; });
+  document.body.style.overflow = '';
+}
+function closeSheetByUser() {
+  if (history.state && history.state.sheet) history.back(); // 閉じるのは popstate で
+  else closeSheets();
+}
+document.querySelectorAll('.sheet-open').forEach((btn) => {
+  btn.addEventListener('click', () => openSheet(btn.dataset.sheet));
+});
+document.querySelectorAll('.sheet').forEach((sheet) => {
+  sheet.addEventListener('click', (e) => {
+    // 外側（暗いところ）か「閉じる」を押したら閉じる
+    if (e.target === sheet || e.target.closest('.sheet-close')) closeSheetByUser();
+  });
+});
+window.addEventListener('popstate', closeSheets);
 
 $('btn-export').addEventListener('click', exportBackup);
 $('sync-save').addEventListener('click', startSync);
