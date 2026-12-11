@@ -1,7 +1,7 @@
 // オフラインでも起動できるように、アプリのファイルをスマホに保存しておく。
 // 電波があるときは最新版を取りに行き（3秒で返事がなければ保存版を使う）、
 // 機内モードなどで取れないときは保存しておいたものを使う。
-const CACHE = 'daily-training-v11';
+const CACHE = 'daily-training-v12';
 const FILES = [
   './',
   './index.html',

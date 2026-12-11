@@ -14,6 +14,9 @@ const DEFAULTS = {
   vibrate: true,
   voice: true,            // 声の案内（セット開始・休憩・残り10秒など）
   lightTheme: false,      // 明るい色の画面にする（標準は黒）
+  accent: 'orange',       // アクセントの色
+  bigText: false,         // 今日・記録・設定の文字を大きめにする
+  confetti: true,         // お祝いの紙吹雪
   milestones: [3, 7, 14, 30, 50, 100, 300, 1000], // 連続日数がこの日数に届いたらお祝いする
 };
 // 保存済みの設定に、あとから増やした日数を1回だけ足す（2: 300日と1000日を追加）
@@ -62,11 +65,13 @@ function cleanMilestones(list) {
     .filter((x) => Number.isFinite(x) && x >= MILESTONE_MIN && x <= MILESTONE_MAX);
   return [...new Set(days)].sort((a, b) => a - b).slice(0, MILESTONE_COUNT_MAX);
 }
+const ACCENTS = ['orange', 'blue', 'green', 'pink', 'purple'];
 function normalizeSettings(obj) {
   const s = { ...DEFAULTS, milestones: DEFAULTS.milestones.slice() };
   if (obj && typeof obj === 'object') {
     for (const k of Object.keys(LIMITS)) if (k in obj) s[k] = clampSetting(k, obj[k]);
-    for (const k of ['sound', 'vibrate', 'voice', 'lightTheme']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
+    for (const k of ['sound', 'vibrate', 'voice', 'lightTheme', 'bigText', 'confetti']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
+    if (ACCENTS.includes(obj.accent)) s.accent = obj.accent;
     if (Array.isArray(obj.milestones)) {
       const list = obj.milestones.slice();
       const rev = Number(obj.milestoneRev) || 1;
@@ -337,8 +342,13 @@ function setThemeColor(color) {
 const homeColor = () => (settings.lightTheme ? LIGHT_HOME_COLOR : PHASE_COLORS.home);
 // 明るい色／黒の切り替え（トレーニング中と完了画面の色はそのまま）
 function applyTheme() {
-  if (settings.lightTheme) document.documentElement.dataset.theme = 'light';
-  else delete document.documentElement.dataset.theme;
+  const root = document.documentElement;
+  if (settings.lightTheme) root.dataset.theme = 'light';
+  else delete root.dataset.theme;
+  if (settings.accent !== 'orange') root.dataset.accent = settings.accent;
+  else delete root.dataset.accent;
+  if (settings.bigText) root.dataset.text = 'big';
+  else delete root.dataset.text;
 }
 
 /* =========================================================
@@ -770,6 +780,9 @@ function renderSettings() {
   $('set-voice').checked = settings.voice;
   $('set-voice').closest('.row').hidden = !hasVoice();
   $('set-light').checked = settings.lightTheme;
+  $('set-confetti').checked = settings.confetti;
+  document.querySelectorAll('#set-accent [data-accent]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.accent === settings.accent)));
+  document.querySelectorAll('#set-textsize [data-size]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.size === 'big') === settings.bigText)));
   renderMilestones();
   renderSync();
 }
@@ -1500,6 +1513,7 @@ const CONFETTI = {
 
 function startConfetti(kind = 'bronze') {
   stopConfetti();
+  if (!settings.confetti) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const canvas = $('confetti');
   const ctx = canvas.getContext('2d');
@@ -1606,6 +1620,23 @@ $('set-light').addEventListener('change', (e) => {
   applyTheme();
   setThemeColor(homeColor());
 });
+$('set-accent').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-accent]');
+  if (!b) return;
+  settings.accent = b.dataset.accent;
+  saveSettings();
+  applyTheme();
+  renderSettings();
+});
+$('set-textsize').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-size]');
+  if (!b) return;
+  settings.bigText = b.dataset.size === 'big';
+  saveSettings();
+  applyTheme();
+  renderSettings();
+});
+$('set-confetti').addEventListener('change', (e) => { settings.confetti = e.target.checked; saveSettings(); });
 $('btn-try-signal').addEventListener('click', () => {
   initAudio();
   signal('end');
