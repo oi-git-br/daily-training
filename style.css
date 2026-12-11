@@ -131,8 +131,18 @@ h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
 .menu-list li + li { border-top: 1px solid var(--line); }
 .menu-list b { font-weight: 800; }
 .menu-note { margin-top: 6px; font-size: 14px; color: var(--muted); }
-#screen-home .card:last-of-type { margin-bottom: 24px; }
-.start-btn { margin-top: auto; }
+#screen-home { padding-top: 16px; }
+#screen-home .card { margin-top: 12px; padding: 14px 18px; }
+#screen-home .card:last-of-type { margin-bottom: 16px; }
+/* 「開始」は内容が多い日や文字が大きめでも、下のタブのすぐ上に必ず見えるようにする */
+.start-btn {
+  position: sticky;
+  bottom: calc(var(--tab-h) + 12px + var(--safe-b));
+  z-index: 1;
+  margin-top: auto;
+  min-height: 92px;
+  box-shadow: 0 0 0 14px var(--bg);
+}
 
 /* ===== 記録 ===== */
 .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
