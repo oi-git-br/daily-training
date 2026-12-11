@@ -4,8 +4,10 @@
   --line: #2c3036;
   --text: #f3f4f6;
   --muted: #9ca3af;
-  --accent: #f76707;
-  --accent-soft: rgba(247, 103, 7, .32);
+  --accent-rgb: 247, 103, 7; /* 設定の「アクセントの色」で変わる */
+  --accent: rgb(var(--accent-rgb));
+  --accent-soft: rgba(var(--accent-rgb), .32);
+  --accent-text: #ffa94d;
   --sun: #2a2e35;
   --good: #37b24d;
 
@@ -278,7 +280,7 @@ h2.section + .card { margin-top: 8px; }
   text-align: left;
   font-size: 16px;
   font-weight: 700;
-  color: #ffa94d;
+  color: var(--accent-text);
 }
 .text-btn.danger { color: #ff8787; }
 .note { margin: 8px 4px 0; font-size: 13px; color: var(--muted); }
@@ -725,7 +727,8 @@ h2.section + .card { margin-top: 8px; }
   --line: #dee2e6;
   --text: #1f2328;
   --muted: #5f6670;
-  --accent-soft: rgba(247, 103, 7, .22);
+  --accent-soft: rgba(var(--accent-rgb), .22);
+  --accent-text: #d9480f;
   --sun: #e9ecef;
   color-scheme: light;
 }
@@ -737,7 +740,7 @@ h2.section + .card { margin-top: 8px; }
   --line: #2c3036;
   --text: #f3f4f6;
   --muted: #9ca3af;
-  --accent-soft: rgba(247, 103, 7, .32);
+  --accent-soft: rgba(var(--accent-rgb), .32);
   color: var(--text);
 }
 [data-theme="light"] .tab-screen .big-btn.primary { color: #fff; }
@@ -755,7 +758,7 @@ h2.section + .card { margin-top: 8px; }
 [data-theme="light"] .switch { background: #ced4da; }
 [data-theme="light"] .switch:checked { background: var(--accent); }
 [data-theme="light"] .tab-screen .text-btn,
-[data-theme="light"] .sheet .text-btn { color: #d9480f; }
+[data-theme="light"] .sheet .text-btn { color: var(--accent-text); }
 [data-theme="light"] .tab-screen .text-btn.danger,
 [data-theme="light"] .sheet .text-btn.danger { color: #e03131; }
 [data-theme="light"] .sheet-close { background: #e9ecef; }
@@ -765,3 +768,44 @@ h2.section + .card { margin-top: 8px; }
 [data-theme="light"] .wb-sub { color: #8a5a3a; }
 [data-theme="light"] .sum-close { background: rgba(0,0,0,.06); }
 [data-theme="light"] .tab-screen .card { box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+
+/* ===== アクセントの色（設定の「見た目」） ===== */
+:root[data-accent="blue"]   { --accent-rgb: 34, 139, 230; --accent-text: #74c0fc; }
+:root[data-accent="green"]  { --accent-rgb: 55, 178, 77;  --accent-text: #69db7c; }
+:root[data-accent="pink"]   { --accent-rgb: 230, 73, 128; --accent-text: #faa2c1; }
+:root[data-accent="purple"] { --accent-rgb: 121, 80, 242; --accent-text: #b197fc; }
+:root[data-theme="light"][data-accent="blue"]   { --accent-text: #1971c2; }
+:root[data-theme="light"][data-accent="green"]  { --accent-text: #2b8a3e; }
+:root[data-theme="light"][data-accent="pink"]   { --accent-text: #c2255c; }
+:root[data-theme="light"][data-accent="purple"] { --accent-text: #6741d9; }
+
+/* ===== 文字の大きさ（大きめ） ===== */
+[data-text="big"] .tab-screen,
+[data-text="big"] .sheet-box,
+[data-text="big"] #tabbar { zoom: 1.12; }
+/* 拡大した分、画面の高さを割り戻して「開始」ボタンが下のタブに隠れないようにする */
+[data-text="big"] .tab-screen { min-height: calc(100vh / 1.12); min-height: calc(100dvh / 1.12); }
+
+/* ===== 見た目の窓の中の選択ボタン ===== */
+.look-block { padding: 14px 0; }
+.look-block + .look-block, .look-block + .row, .row + .look-block { border-top: 1px solid var(--line); }
+.look-label { font-size: 15px; }
+.look-label small { display: block; font-size: 12px; color: var(--muted); }
+.swatches { display: flex; justify-content: space-between; gap: 2px; margin-top: 10px; }
+.swatch {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  flex: 1; min-width: 0; padding: 6px 0; border-radius: 12px; font-size: 12px; letter-spacing: -.02em; white-space: nowrap; color: var(--muted);
+}
+.swatch i {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--c); border: 3px solid transparent; outline: 2px solid transparent;
+}
+.swatch[aria-pressed="true"] { color: var(--text); font-weight: 700; }
+.swatch[aria-pressed="true"] i { border-color: var(--surface); outline-color: var(--c); }
+.seg { display: flex; gap: 8px; margin-top: 10px; }
+.seg button {
+  flex: 1; min-height: 44px; border-radius: 12px;
+  border: 1px solid var(--line); font-size: 15px; font-weight: 700; color: var(--muted);
+}
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.seg button[data-size="big"] { font-size: 17px; }
