@@ -85,8 +85,9 @@
 
     <div class="card">
       <h2>累計</h2>
-      <div class="totals">
+      <div class="totals four">
         <div><p class="t-val" id="total-reps">0</p><p class="t-cap">スクワット</p></div>
+        <div><p class="t-val" id="total-crunch">0</p><p class="t-cap">バイシクルクランチ</p></div>
         <div><p class="t-val" id="total-plank">0</p><p class="t-cap">プランク</p></div>
         <div><p class="t-val" id="total-days">0</p><p class="t-cap">実施日数</p></div>
       </div>
@@ -111,10 +112,10 @@
   <section id="screen-settings" class="screen tab-screen">
     <h1>設定</h1>
 
-    <h2 class="section">メニュー</h2>
+    <h2 class="section">① スクワット</h2>
     <div class="card list">
       <div class="row">
-        <span>スクワット回数</span>
+        <span>回数</span>
         <div class="stepper" data-key="reps">
           <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
           <output class="step-val"></output>
@@ -130,18 +131,6 @@
         </div>
       </div>
       <div class="row">
-        <span>プランク秒数</span>
-        <div class="stepper" data-key="plankSec">
-          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
-          <output class="step-val"></output>
-          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
-        </div>
-      </div>
-    </div>
-
-    <h2 class="section">休憩</h2>
-    <div class="card list">
-      <div class="row">
         <span>セット間の休憩</span>
         <div class="stepper" data-key="restSec">
           <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
@@ -149,9 +138,57 @@
           <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
         </div>
       </div>
+    </div>
+
+    <h2 class="section">② バイシクルクランチ</h2>
+    <div class="card list">
       <div class="row">
-        <span>プランク前の休憩</span>
+        <span>始める前の休憩<br><small>床に移動する時間</small></span>
+        <div class="stepper" data-key="restBeforeCrunchSec">
+          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
+          <output class="step-val"></output>
+          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
+        </div>
+      </div>
+      <div class="row">
+        <span>回数<br><small>左右で数えます</small></span>
+        <div class="stepper" data-key="crunchReps">
+          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
+          <output class="step-val"></output>
+          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
+        </div>
+      </div>
+      <div class="row">
+        <span>セット数</span>
+        <div class="stepper" data-key="crunchSets">
+          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
+          <output class="step-val"></output>
+          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
+        </div>
+      </div>
+      <div class="row">
+        <span>セット間の休憩</span>
+        <div class="stepper" data-key="crunchRestSec">
+          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
+          <output class="step-val"></output>
+          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="section">③ プランク</h2>
+    <div class="card list">
+      <div class="row">
+        <span>始める前の休憩</span>
         <div class="stepper" data-key="restBeforePlankSec">
+          <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
+          <output class="step-val"></output>
+          <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
+        </div>
+      </div>
+      <div class="row">
+        <span>秒数</span>
+        <div class="stepper" data-key="plankSec">
           <button class="step-btn" data-dir="-1" aria-label="減らす">−</button>
           <output class="step-val"></output>
           <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
