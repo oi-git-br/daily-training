@@ -162,21 +162,7 @@
 
     <h2 class="section">合図</h2>
     <div class="card list">
-      <label class="row">
-        <span>音</span>
-        <input type="checkbox" id="set-sound" class="switch">
-      </label>
-      <label class="row">
-        <span>振動</span>
-        <input type="checkbox" id="set-vibrate" class="switch">
-      </label>
-      <label class="row">
-        <span>声の案内<br><small>セットの開始・休憩・残り10秒・5秒前などを声で知らせる</small></span>
-        <input type="checkbox" id="set-voice" class="switch">
-      </label>
-      <div class="row">
-        <button id="btn-try-signal" class="text-btn">音・振動・声を試す</button>
-      </div>
+      <div class="row"><button class="sheet-open" data-sheet="sheet-signal">音・振動・声の案内<span aria-hidden="true">›</span></button></div>
     </div>
 
     <h2 class="section">お祝い</h2>
@@ -196,6 +182,33 @@
     </div>
     <input type="file" id="import-file" accept="application/json,.json" hidden>
   </section>
+
+  <!-- 設定から開く窓：合図 -->
+  <div id="sheet-signal" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-signal-title" hidden>
+    <div class="sheet-box">
+      <div class="sheet-head">
+        <h2 id="sheet-signal-title">合図</h2>
+        <button class="sheet-close">閉じる</button>
+      </div>
+      <div class="card list">
+        <label class="row">
+          <span>音</span>
+          <input type="checkbox" id="set-sound" class="switch">
+        </label>
+        <label class="row">
+          <span>振動</span>
+          <input type="checkbox" id="set-vibrate" class="switch">
+        </label>
+        <label class="row">
+          <span>声の案内<br><small>セットの開始・休憩・残り10秒・5秒前などを声で知らせる</small></span>
+          <input type="checkbox" id="set-voice" class="switch">
+        </label>
+        <div class="row">
+          <button id="btn-try-signal" class="text-btn">音・振動・声を試す</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- 設定から開く窓：見た目 -->
   <div id="sheet-look" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-look-title" hidden>
