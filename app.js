@@ -12,6 +12,7 @@ const DEFAULTS = {
   pushSets: 2,            // 腕立て伏せのセット数
   pushRestSec: 30,        // 腕立て伏せのセット間の休憩
   restBeforePushSec: 60,  // 腕立て伏せ前の休憩（スクワットのあと）
+  crunchOn: false,        // バイシクルクランチをメニューに入れるか（2026-12 から一時お休み。設定で戻せる）
   crunchReps: 20,         // バイシクルクランチの回数（左右で数える）
   crunchSets: 2,          // バイシクルクランチのセット数
   crunchRestSec: 60,      // バイシクルクランチのセット間の休憩
@@ -52,12 +53,12 @@ const LIMITS = {
 const SQUAT_EST_SEC = 30;   // 所要時間の目安と進み具合バーに使うスクワット1セットの目安
 const PUSH_EST_SEC = 20;    // 同じく、腕立て伏せ1セットの目安
 const CRUNCH_EST_SEC = 40;  // 同じく、バイシクルクランチ1セットの目安
+const CIRCLED = ['①', '②', '③', '④', '⑤'];
 const TAP_GUARD_MS = 800;   // 画面が切り替わった直後の押し間違いを防ぐ
 const COUNTDOWN_SEC = 5;    // 残り何秒から1秒ごとに「ピッ」を鳴らすか
 // 合図の音は少し前に予約し、音の時計で正確な時刻に鳴らす（1秒の間隔がずれないように）
 const CUE_LOOKAHEAD_MS = 150;
 const TICK_MS = 50;
-const WARMUP_MS = 700;      // 開始を押してから、スマホの音が鳴る準備ができるまで待つ
 const SAY_AFTER_END_MS = 1300;  // 「ピーーー」のあと、声を出すまでの待ち
 const SAY_AFTER_START_MS = 600; // 開始の「ピーン」のあと、声を出すまでの待ち
 const SAY5_LEAD_MS = 200;        // 「5秒前」の声は出だしが少し遅れるので、その分だけ早めに読ませる
@@ -88,7 +89,7 @@ function normalizeSettings(obj) {
   const s = { ...DEFAULTS, milestones: DEFAULTS.milestones.slice() };
   if (obj && typeof obj === 'object') {
     for (const k of Object.keys(LIMITS)) if (k in obj) s[k] = clampSetting(k, obj[k]);
-    for (const k of ['sound', 'vibrate', 'voice', 'lightTheme', 'bigText', 'confetti']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
+    for (const k of ['sound', 'vibrate', 'voice', 'lightTheme', 'bigText', 'confetti', 'crunchOn']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
     if (ACCENTS.includes(obj.accent)) s.accent = obj.accent;
     if (Array.isArray(obj.milestones)) {
       const list = obj.milestones.slice();
@@ -602,11 +603,13 @@ function renderHome() {
   renderMonthSummary(records, now);
 
   const s = settings;
-  $('menu-list').innerHTML =
-    `<li><span><em>①</em><i>スクワット</i></span><b>${s.reps}回 × ${s.sets}セット</b></li>` +
-    `<li><span><em>②</em><i>腕立て伏せ</i></span><b>${s.pushReps}回 × ${s.pushSets}セット</b></li>` +
-    `<li><span><em>③</em><i>バイシクル</i><i>クランチ</i><small>左右で数えます</small></span><b>${s.crunchReps}回 × ${s.crunchSets}セット</b></li>` +
-    `<li><span><em>④</em><i>プランク</i></span><b>${s.plankSec}秒</b></li>`;
+  const items = [
+    `<i>スクワット</i></span><b>${s.reps}回 × ${s.sets}セット</b>`,
+    `<i>腕立て伏せ</i></span><b>${s.pushReps}回 × ${s.pushSets}セット</b>`,
+  ];
+  if (s.crunchOn) items.push(`<i>バイシクル</i><i>クランチ</i><small>左右で数えます</small></span><b>${s.crunchReps}回 × ${s.crunchSets}セット</b>`);
+  items.push(`<i>プランク</i></span><b>${s.plankSec}秒</b>`);
+  $('menu-list').innerHTML = items.map((x, i) => `<li><span><em>${CIRCLED[i]}</em>${x}</li>`).join('');
 
   $('btn-start').textContent = isSunday ? '開始（追加分）' : '開始';
 }
@@ -818,10 +821,24 @@ function renderSettings() {
   $('set-voice').closest('.row').hidden = !hasVoice();
   $('set-light').checked = settings.lightTheme;
   $('set-confetti').checked = settings.confetti;
+  renderCrunchSetting();
   document.querySelectorAll('#set-accent [data-accent]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.accent === settings.accent)));
   document.querySelectorAll('#set-textsize [data-size]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.size === 'big') === settings.bigText)));
   renderMilestones();
   renderSync();
+}
+
+// バイシクルクランチ：オンならプランクの前（③）、オフなら「お休み」としてプランクの後ろに置く
+function renderCrunchSetting() {
+  const on = settings.crunchOn;
+  $('set-crunch-on').checked = on;
+  document.querySelectorAll('.crunch-opt').forEach((el) => { el.hidden = !on; });
+  const crunch = $('crunch-block');
+  const plank = $('plank-block');
+  if (on) plank.before(crunch);
+  else plank.after(crunch);
+  $('crunch-head').textContent = on ? '③ バイシクルクランチ' : 'バイシクルクランチ（お休み中）';
+  $('plank-head').textContent = `${on ? '④' : '③'} プランク`;
 }
 
 function renderMilestones() {
@@ -1077,7 +1094,7 @@ function unlockScreen() {
 // say … そのステップに入ったときの声、say10 … 残り10秒の声、say5 … 残り5秒の声、sayHalf … 半分の声
 function buildSteps() {
   const s = settings;
-  const steps = [{ type: 'prep', dur: s.prepSec, title: '準備', sub: `最初はスクワット 1/${s.sets}`, say5: '5秒前' }];
+  const steps = [{ type: 'prep', dur: s.prepSec, title: '準備', sub: `最初はスクワット 1/${s.sets}`, say5: `開始まで、あと${s.prepSec}秒` }];
   for (let i = 1; i <= s.sets; i++) {
     steps.push({
       type: 'squat', reps: s.reps, title: `スクワット ${i}/${s.sets}`, sub: `${s.reps}回`,
@@ -1108,9 +1125,9 @@ function buildSteps() {
       });
     }
   }
-  // バイシクルクランチ（床で仰向けに。左右で数える）
-  const cs = s.crunchSets;
-  steps.push({
+  // バイシクルクランチ（床で仰向けに。左右で数える）。設定でオフの間はメニューに入れない
+  const cs = s.crunchOn ? s.crunchSets : 0;
+  if (cs > 0) steps.push({
     type: 'rest', dur: s.restBeforeCrunchSec, title: '休憩', sub: `仰向けになる（次：バイシクルクランチ 1/${cs}）`,
     say: '休憩です。床で仰向けになりましょう', say10: 'あと10秒。次はバイシクルクランチです', say5: '5秒前',
   });
@@ -1169,7 +1186,7 @@ function startTraining() {
   run = {
     steps,
     idx: 0,
-    stepStart: now + WARMUP_MS, // 音の準備を待ってから準備カウントを始める
+    stepStart: now, // 押した瞬間から準備カウントを始める（「開始まで、あと5秒」と読む）
     cueIdx: 0,
     sayDelay: 0,
     enteredAt: now,
@@ -1203,6 +1220,8 @@ function cuesOf(step, stepStart) {
     if (say5 && step.type !== 'prep') cues.push({ at: endAt - 5000 - SAY5_LEAD_MS, kind: 'say', text: step.say5 });
     for (let s = Math.min(COUNTDOWN_SEC, step.dur); s >= 1; s--) {
       if (say5 && s === 5) continue;
+      // 準備は押した瞬間が5秒。5秒の「ピッ」は鳴らさず、声があるときは4秒も声と重ならないよう鳴らさない
+      if (step.type === 'prep' && (s === step.dur || (say5 && s === step.dur - 1))) continue;
       cues.push({ at: endAt - s * 1000, kind: 'pip' });
     }
     if (step.type !== 'plank') cues.push({ at: endAt, kind: 'end' });
@@ -1723,6 +1742,12 @@ $('set-textsize').addEventListener('click', (e) => {
   renderSettings();
 });
 $('set-confetti').addEventListener('change', (e) => { settings.confetti = e.target.checked; saveSettings(); });
+$('set-crunch-on').addEventListener('change', (e) => {
+  settings.crunchOn = e.target.checked;
+  saveSettings();
+  renderCrunchSetting();
+  renderHome();
+});
 $('btn-try-signal').addEventListener('click', () => {
   initAudio();
   signal('end');
