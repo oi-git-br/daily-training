@@ -8,10 +8,14 @@ const DEFAULTS = {
   sets: 3,                // スクワットのセット数
   plankSec: 60,           // プランクの秒数
   restSec: 60,            // スクワットのセット間の休憩
+  pushReps: 5,            // 腕立て伏せの回数
+  pushSets: 2,            // 腕立て伏せのセット数
+  pushRestSec: 30,        // 腕立て伏せのセット間の休憩
+  restBeforePushSec: 60,  // 腕立て伏せ前の休憩（スクワットのあと）
   crunchReps: 20,         // バイシクルクランチの回数（左右で数える）
   crunchSets: 2,          // バイシクルクランチのセット数
   crunchRestSec: 60,      // バイシクルクランチのセット間の休憩
-  restBeforeCrunchSec: 60, // バイシクルクランチ前の休憩（床に移動する）
+  restBeforeCrunchSec: 60, // バイシクルクランチ前の休憩（仰向けになる）
   restBeforePlankSec: 90, // プランク前の休憩
   prepSec: 5,             // 準備カウント
   sound: true,
@@ -35,6 +39,10 @@ const LIMITS = {
   sets:               { min: 1,  max: 10,  step: 1, unit: 'セット' },
   plankSec:           { min: 10, max: 300, step: 5, unit: '秒' },
   restSec:            { min: 30, max: 120, step: 5, unit: '秒' },
+  pushReps:           { min: 1,  max: 50,  step: 1, unit: '回' },
+  pushSets:           { min: 1,  max: 10,  step: 1, unit: 'セット' },
+  pushRestSec:        { min: 15, max: 120, step: 5, unit: '秒' },
+  restBeforePushSec:  { min: 30, max: 120, step: 5, unit: '秒' },
   crunchReps:         { min: 2,  max: 60,  step: 2, unit: '回' },
   crunchSets:         { min: 1,  max: 10,  step: 1, unit: 'セット' },
   crunchRestSec:      { min: 30, max: 120, step: 5, unit: '秒' },
@@ -42,6 +50,7 @@ const LIMITS = {
   restBeforePlankSec: { min: 30, max: 120, step: 5, unit: '秒' },
 };
 const SQUAT_EST_SEC = 30;   // 所要時間の目安と進み具合バーに使うスクワット1セットの目安
+const PUSH_EST_SEC = 20;    // 同じく、腕立て伏せ1セットの目安
 const CRUNCH_EST_SEC = 40;  // 同じく、バイシクルクランチ1セットの目安
 const TAP_GUARD_MS = 800;   // 画面が切り替わった直後の押し間違いを防ぐ
 const COUNTDOWN_SEC = 5;    // 残り何秒から1秒ごとに「ピッ」を鳴らすか
@@ -309,6 +318,9 @@ function cleanRecord(r) {
     squat: r.squat
       .filter((x) => x && typeof x === 'object')
       .map((x) => ({ reps: Math.max(0, Number(x.reps) || 0), sec: Math.max(0, Number(x.sec) || 0) })),
+    push: (Array.isArray(r.push) ? r.push : []) // 腕立て伏せ（追加する前の記録には無い）
+      .filter((x) => x && typeof x === 'object')
+      .map((x) => ({ reps: Math.max(0, Number(x.reps) || 0), sec: Math.max(0, Number(x.sec) || 0) })),
     crunch: (Array.isArray(r.crunch) ? r.crunch : []) // バイシクルクランチ（追加する前の記録には無い）
       .filter((x) => x && typeof x === 'object')
       .map((x) => ({ reps: Math.max(0, Number(x.reps) || 0), sec: Math.max(0, Number(x.sec) || 0) })),
@@ -410,13 +422,15 @@ function streakHistory(records, today = new Date()) {
   return h;
 }
 
-// スクワットとバイシクルクランチの総回数・プランクの合計秒数・実施日数
+// スクワット・腕立て伏せ・バイシクルクランチの総回数・プランクの合計秒数・実施日数
 const crunchOf = (r) => (Array.isArray(r.crunch) ? r.crunch : []); // 追加する前の記録には無い
+const pushOf = (r) => (Array.isArray(r.push) ? r.push : []);       // 同じく
 function calcTotals(records) {
-  const t = { reps: 0, crunch: 0, plankSec: 0, days: 0 };
+  const t = { reps: 0, push: 0, crunch: 0, plankSec: 0, days: 0 };
   for (const r of Object.values(records)) {
     t.days++;
     r.squat.forEach((s) => { t.reps += s.reps || 0; });
+    pushOf(r).forEach((s) => { t.push += s.reps || 0; });
     crunchOf(r).forEach((s) => { t.crunch += s.reps || 0; });
     t.plankSec += (r.plank && r.plank.sec) || 0;
   }
@@ -433,6 +447,8 @@ const fmtReps = (n) => `${n.toLocaleString('ja-JP')}回`;
 const TOTAL_GOALS = [
   { key: 'reps', name: 'スクワット累計', steps: [1000, 3000, 5000, 10000, 20000, 30000, 50000, 100000],
     msg: 'コツコツ積み重ねて、ここまで来ました！' },
+  { key: 'push', name: '腕立て伏せ累計', steps: [500, 1000, 3000, 5000, 10000, 20000, 30000, 50000],
+    msg: '腕と胸がしっかり鍛えられています！' },
   { key: 'crunch', name: 'バイシクルクランチ累計', steps: [1000, 3000, 5000, 10000, 20000, 30000, 50000, 100000],
     msg: 'お腹まわりがしっかり鍛えられています！' },
   { key: 'plankSec', name: 'プランク累計', steps: [3600, 3 * 3600, 5 * 3600, 10 * 3600, 20 * 3600, 50 * 3600],
@@ -442,12 +458,12 @@ const TOTAL_GOALS = [
 ];
 // 節目の書き方：メダルの中の数字と単位、文章での書き方
 function goalLabel(key, n) {
-  if (key === 'reps' || key === 'crunch') return { num: n >= 10000 ? `${n / 10000}万` : String(n), unit: '回', big: n.toLocaleString('ja-JP'), text: fmtReps(n) };
+  if (key === 'reps' || key === 'push' || key === 'crunch') return { num: n >= 10000 ? `${n / 10000}万` : String(n), unit: '回', big: n.toLocaleString('ja-JP'), text: fmtReps(n) };
   if (key === 'plankSec') return { num: String(n / 3600), unit: '時間', big: String(n / 3600), text: `${n / 3600}時間` };
   return { num: String(n), unit: '日', big: String(n), text: `${n}日` };
 }
 function fmtGoalLeft(key, left) {
-  if (key === 'reps' || key === 'crunch') return fmtReps(left);
+  if (key === 'reps' || key === 'push' || key === 'crunch') return fmtReps(left);
   if (key === 'plankSec') return fmtPlankTotal(left);
   return `${left}日`;
 }
@@ -493,13 +509,14 @@ function weekNoteHTML(records, today = new Date()) {
 
 // ある月の集計（m は 0〜11）
 function monthStats(records, y, m) {
-  const s = { done: 0, partial: 0, reps: 0, crunch: 0, plankSec: 0, perfect: 0 };
+  const s = { done: 0, partial: 0, reps: 0, push: 0, crunch: 0, plankSec: 0, perfect: 0 };
   for (const r of Object.values(records)) {
     const d = parseYmd(r.date);
     if (d.getFullYear() !== y || d.getMonth() !== m) continue;
     if (r.status === 'done') s.done++;
     else s.partial++;
     r.squat.forEach((x) => { s.reps += x.reps || 0; });
+    pushOf(r).forEach((x) => { s.push += x.reps || 0; });
     crunchOf(r).forEach((x) => { s.crunch += x.reps || 0; });
     s.plankSec += (r.plank && r.plank.sec) || 0;
   }
@@ -587,8 +604,9 @@ function renderHome() {
   const s = settings;
   $('menu-list').innerHTML =
     `<li><span><em>①</em><i>スクワット</i></span><b>${s.reps}回 × ${s.sets}セット</b></li>` +
-    `<li><span><em>②</em><i>バイシクル</i><i>クランチ</i><small>左右で数えます</small></span><b>${s.crunchReps}回 × ${s.crunchSets}セット</b></li>` +
-    `<li><span><em>③</em><i>プランク</i></span><b>${s.plankSec}秒</b></li>`;
+    `<li><span><em>②</em><i>腕立て伏せ</i></span><b>${s.pushReps}回 × ${s.pushSets}セット</b></li>` +
+    `<li><span><em>③</em><i>バイシクル</i><i>クランチ</i><small>左右で数えます</small></span><b>${s.crunchReps}回 × ${s.crunchSets}セット</b></li>` +
+    `<li><span><em>④</em><i>プランク</i></span><b>${s.plankSec}秒</b></li>`;
 
   $('btn-start').textContent = isSunday ? '開始（追加分）' : '開始';
 }
@@ -638,6 +656,7 @@ function renderMonthSummary(records, now) {
     '<div class="totals four">' +
     `<div><p class="t-val">${s.done}日</p><p class="t-cap">完了</p></div>` +
     `<div><p class="t-val">${fmtReps(s.reps)}</p><p class="t-cap">スクワット</p></div>` +
+    `<div><p class="t-val">${fmtReps(s.push)}</p><p class="t-cap">腕立て伏せ</p></div>` +
     `<div><p class="t-val">${fmtReps(s.crunch)}</p><p class="t-cap">クランチ</p></div>` +
     `<div><p class="t-val">${fmtPlankTotal(s.plankSec)}</p><p class="t-cap">プランク</p></div>` +
     '</div>' +
@@ -685,7 +704,7 @@ function renderCalendar(records) {
   }
   const ms = monthStats(records, y, m);
   $('cal-sum').innerHTML = ms.done + ms.partial
-    ? `この月：完了 <b>${ms.done}日</b>・スクワット <b>${fmtReps(ms.reps)}</b>・バイシクルクランチ <b>${fmtReps(ms.crunch)}</b>・プランク <b>${fmtPlankTotal(ms.plankSec)}</b>` +
+    ? `この月：完了 <b>${ms.done}日</b>・スクワット <b>${fmtReps(ms.reps)}</b>・腕立て伏せ <b>${fmtReps(ms.push)}</b>・バイシクルクランチ <b>${fmtReps(ms.crunch)}</b>・プランク <b>${fmtPlankTotal(ms.plankSec)}</b>` +
       (ms.perfect ? `・パーフェクトウィーク <b>${ms.perfect}回</b>` : '')
     : 'この月の記録はまだありません';
   $('cal-grid').innerHTML = html;
@@ -732,6 +751,7 @@ function renderWeekBars(records) {
 function renderTotals(records) {
   const t = calcTotals(records);
   $('total-reps').textContent = `${t.reps.toLocaleString('ja-JP')}回`;
+  $('total-push').textContent = fmtReps(t.push);
   $('total-crunch').textContent = fmtReps(t.crunch);
   $('total-plank').textContent = fmtPlankTotal(t.plankSec);
   $('total-days').textContent = `${t.days}日`;
@@ -1070,11 +1090,29 @@ function buildSteps() {
       });
     }
   }
+  // 腕立て伏せ
+  const ps = s.pushSets;
+  steps.push({
+    type: 'rest', dur: s.restBeforePushSec, title: '休憩', sub: `次：腕立て伏せ 1/${ps}`,
+    say: '休憩です。次は腕立て伏せです', say10: 'あと10秒。床に手をついて、腕立て伏せの準備をしましょう', say5: '5秒前',
+  });
+  for (let i = 1; i <= ps; i++) {
+    steps.push({
+      type: 'push', reps: s.pushReps, title: `腕立て伏せ ${i}/${ps}`, sub: `${s.pushReps}回`,
+      say: ps > 1 ? `腕立て伏せ、${i}セット目。${s.pushReps}回` : `腕立て伏せ、${s.pushReps}回`,
+    });
+    if (i < ps) {
+      steps.push({
+        type: 'rest', dur: s.pushRestSec, title: '休憩', sub: `次：腕立て伏せ ${i + 1}/${ps}`,
+        say: '休憩です', say10: `あと10秒。次は腕立て伏せ、${i + 1}セット目`, say5: '5秒前',
+      });
+    }
+  }
   // バイシクルクランチ（床で仰向けに。左右で数える）
   const cs = s.crunchSets;
   steps.push({
-    type: 'rest', dur: s.restBeforeCrunchSec, title: '休憩', sub: `床に移動して仰向けに（次：バイシクルクランチ 1/${cs}）`,
-    say: '休憩です。床に移動して、仰向けになりましょう', say10: 'あと10秒。次はバイシクルクランチです', say5: '5秒前',
+    type: 'rest', dur: s.restBeforeCrunchSec, title: '休憩', sub: `仰向けになる（次：バイシクルクランチ 1/${cs}）`,
+    say: '休憩です。床で仰向けになりましょう', say10: 'あと10秒。次はバイシクルクランチです', say5: '5秒前',
   });
   for (let i = 1; i <= cs; i++) {
     steps.push({
@@ -1098,11 +1136,12 @@ function buildSteps() {
   });
   return steps;
 }
-// 回数で進むステップ（スクワット・バイシクルクランチ）は「セット完了」を押して次へ
-const isReps = (step) => step.type === 'squat' || step.type === 'crunch';
+// 回数で進むステップ（スクワット・腕立て伏せ・バイシクルクランチ）は「セット完了」を押して次へ
+const isReps = (step) => step.type === 'squat' || step.type === 'push' || step.type === 'crunch';
 const isCountdown = (step) => !isReps(step);
 // 所要時間の目安と進み具合バーに使う長さ（秒）
-const stepWeight = (st) => st.dur ?? (st.type === 'crunch' ? CRUNCH_EST_SEC : SQUAT_EST_SEC);
+const REPS_EST_SEC = { squat: SQUAT_EST_SEC, push: PUSH_EST_SEC, crunch: CRUNCH_EST_SEC };
+const stepWeight = (st) => st.dur ?? REPS_EST_SEC[st.type];
 
 let run = null;      // 実行中のトレーニング
 let timerId = null;
@@ -1137,6 +1176,7 @@ function startTraining() {
     pausedAt: null,
     startedAt: new Date(now),
     squat: [],
+    push: [],
     crunch: [],
     extra: new Date(now).getDay() === 0,
   };
@@ -1322,6 +1362,7 @@ function buildRecord(status, endAt) {
     startedAt: localISO(run.startedAt),
     finishedAt: localISO(new Date(endAt)),
     squat: run.squat.slice(),
+    push: run.push.slice(),
     crunch: run.crunch.slice(),
     plank: { sec: plankSec },
     extra: run.extra,
@@ -1336,7 +1377,7 @@ function abortTraining() {
   tick();
   if (!run) return;
   const rec = buildRecord('partial', Date.now());
-  if (rec.squat.length > 0 || rec.crunch.length > 0 || rec.plank.sec > 0) { // 何もしていなければ残さない
+  if (rec.squat.length > 0 || rec.push.length > 0 || rec.crunch.length > 0 || rec.plank.sec > 0) { // 何もしていなければ残さない
     saveRecord(rec);
     syncNow();
   }
@@ -1391,8 +1432,9 @@ function renderDone(record, totalSec) {
   $('done-extra').hidden = !record.extra;
   $('done-detail').innerHTML =
     record.squat.map((x, i) => `<li><span>スクワット ${i + 1}セット目</span><span>${x.reps}回・${x.sec}秒</span></li>`).join('') +
+    record.push.map((x, i) => `<li><span>腕立て伏せ ${i + 1}セット目</span><span>${x.reps}回・${x.sec}秒</span></li>`).join('') +
     record.crunch.map((x, i) => `<li><span>クランチ ${i + 1}セット目</span><span>${x.reps}回・${x.sec}秒</span></li>`).join('') +
-    `<li><span><em>③</em><i>プランク</i></span><span>${record.plank.sec}秒</span></li>`;
+    `<li><span>プランク</span><span>${record.plank.sec}秒</span></li>`;
   $('done-week').innerHTML = weekDotsHTML(records);
   $('done-streak').textContent = hist.current;
   setNextGoal($('done-next'), hist.current);
@@ -1522,6 +1564,7 @@ function showCelebration(c, extras = []) {
   const t = calcTotals(loadRecords());
   $('cel-totals').innerHTML =
     `<div><b>${fmtReps(t.reps)}</b><small>スクワット</small></div>` +
+    `<div><b>${fmtReps(t.push)}</b><small>腕立て伏せ</small></div>` +
     `<div><b>${fmtReps(t.crunch)}</b><small>クランチ</small></div>` +
     `<div><b>${fmtPlankTotal(t.plankSec)}</b><small>プランク</small></div>` +
     `<div><b>${t.days}日</b><small>実施日数</small></div>`;
