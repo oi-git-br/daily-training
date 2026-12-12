@@ -126,10 +126,14 @@ h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
 .next-goal { margin-top: 12px; font-size: 14px; color: var(--muted); }
 .next-goal b { color: var(--text); font-weight: 800; font-variant-numeric: tabular-nums; }
 
-.menu-list { list-style: none; font-size: 20px; }
+.menu-list { list-style: none; font-size: 19px; }
 .menu-list li { display: flex; justify-content: space-between; padding: 5px 0; }
 .menu-list li + li { border-top: 1px solid var(--line); }
-.menu-list b { font-weight: 800; }
+.menu-list b { font-weight: 800; white-space: nowrap; }
+.menu-list li { align-items: baseline; gap: 6px; }
+/* 長い名前（バイシクルクランチ）は、狭いときだけ「バイシクル／クランチ」の切れ目で折り返す */
+.menu-list i { font-style: normal; display: inline-block; white-space: nowrap; }
+.menu-list small { display: block; margin-top: -2px; font-size: 12px; color: var(--muted); }
 .menu-note { margin-top: 6px; font-size: 14px; color: var(--muted); }
 #screen-home { padding-top: 16px; }
 #screen-home .card { margin-top: 12px; padding: 14px 18px; }
@@ -208,6 +212,8 @@ h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
 .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
 .t-val { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .t-cap { font-size: 12px; color: var(--muted); }
+/* 4つ並べるとき（スクワット・クランチ・プランク・日数）は2つずつ2段に */
+.totals.four { grid-template-columns: repeat(2, 1fr); row-gap: 10px; }
 
 .history { list-style: none; }
 .history li {
@@ -650,7 +656,7 @@ h2.section + .card { margin-top: 8px; }
 .cel-extra li { padding: 2px 10px; border-radius: 999px; background: rgba(255,212,59,.18); color: #ffe066; font-size: 13px; font-weight: 700; }
 .cel-totals-wrap { margin-top: 14px; padding: 8px 6px 10px; border-radius: 14px; background: rgba(0,0,0,.28); }
 .cel-totals-title { font-size: 12px; color: var(--muted); }
-.cel-totals { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 2px; }
+.cel-totals { display: grid; grid-template-columns: repeat(2, 1fr); row-gap: 6px; margin-top: 2px; }
 .cel-totals b { display: block; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .cel-totals small { font-size: 11px; color: var(--muted); }
 .cel-next { margin-top: 12px; font-size: 14px; font-weight: 700; color: #ffd8a8; }
