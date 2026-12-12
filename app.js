@@ -129,17 +129,6 @@ function saveUi(patch) {
 
 const restSec = () => settings.restSec;
 const restBeforePlankSec = () => settings.restBeforePlankSec;
-// ホームの「休憩 60秒（クランチ前 60秒・プランク前 90秒）」
-function restText() {
-  const s = settings;
-  const between = [];
-  if (s.sets > 1) between.push(s.restSec);
-  if (s.crunchSets > 1) between.push(s.crunchRestSec);
-  const before = `クランチ前 ${s.restBeforeCrunchSec}秒・プランク前 ${s.restBeforePlankSec}秒`;
-  if (between.length === 0) return `休憩：${before}`;
-  if (between.length === 2 && between[0] !== between[1]) return `休憩 ${between[0]}秒・${between[1]}秒（${before}）`;
-  return `休憩 ${between[0]}秒（${before}）`;
-}
 
 /* =========================================================
    記録（1日1件。{ "2026-11-30": {...}, ... } の形で保存）
@@ -582,7 +571,7 @@ function renderHome() {
   const records = loadRecords();
   const todayRec = records[ymd(now)];
 
-  $('home-date').textContent = dayLabel(now);
+  $('home-date').innerHTML = `<small>${now.getFullYear()}年</small>${dayLabel(now)}`;
   $('home-done-badge').hidden = !(todayRec && todayRec.status === 'done');
   $('rest-day').hidden = !isSunday;
   const streak = calcStreak(records, now);
@@ -597,11 +586,9 @@ function renderHome() {
 
   const s = settings;
   $('menu-list').innerHTML =
-    `<li><span>スクワット</span><b>${s.reps}回 × ${s.sets}セット</b></li>` +
-    `<li><span><i>バイシクル</i><i>クランチ</i><small>左右で数えます</small></span><b>${s.crunchReps}回 × ${s.crunchSets}セット</b></li>` +
-    `<li><span>プランク</span><b>${s.plankSec}秒</b></li>`;
-  const totalSec = buildSteps().reduce((sum, st) => sum + stepWeight(st), 0);
-  $('menu-note').textContent = `${restText()}・目安 約${Math.max(1, Math.round(totalSec / 60))}分`;
+    `<li><span><em>①</em><i>スクワット</i></span><b>${s.reps}回 × ${s.sets}セット</b></li>` +
+    `<li><span><em>②</em><i>バイシクル</i><i>クランチ</i><small>左右で数えます</small></span><b>${s.crunchReps}回 × ${s.crunchSets}セット</b></li>` +
+    `<li><span><em>③</em><i>プランク</i></span><b>${s.plankSec}秒</b></li>`;
 
   $('btn-start').textContent = isSunday ? '開始（追加分）' : '開始';
 }
@@ -1405,7 +1392,7 @@ function renderDone(record, totalSec) {
   $('done-detail').innerHTML =
     record.squat.map((x, i) => `<li><span>スクワット ${i + 1}セット目</span><span>${x.reps}回・${x.sec}秒</span></li>`).join('') +
     record.crunch.map((x, i) => `<li><span>クランチ ${i + 1}セット目</span><span>${x.reps}回・${x.sec}秒</span></li>`).join('') +
-    `<li><span>プランク</span><span>${record.plank.sec}秒</span></li>`;
+    `<li><span><em>③</em><i>プランク</i></span><span>${record.plank.sec}秒</span></li>`;
   $('done-week').innerHTML = weekDotsHTML(records);
   $('done-streak').textContent = hist.current;
   setNextGoal($('done-next'), hist.current);
