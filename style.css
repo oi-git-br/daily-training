@@ -224,8 +224,9 @@ h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
 .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
 .t-val { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .t-cap { font-size: 12px; color: var(--muted); }
-/* 4つ並べるとき（スクワット・クランチ・プランク・日数）は2つずつ2段に */
+/* 4つ以上並べるとき（スクワット・腕立て伏せ・クランチ・プランク・日数）は2つずつ。数が奇数なら最後は1行使う */
 .totals.four { grid-template-columns: repeat(2, 1fr); row-gap: 10px; }
+.totals.four > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 .history { list-style: none; }
 .history li {
@@ -669,6 +670,7 @@ h2.section + .card { margin-top: 8px; }
 .cel-totals-wrap { margin-top: 14px; padding: 8px 6px 10px; border-radius: 14px; background: rgba(0,0,0,.28); }
 .cel-totals-title { font-size: 12px; color: var(--muted); }
 .cel-totals { display: grid; grid-template-columns: repeat(2, 1fr); row-gap: 6px; margin-top: 2px; }
+.cel-totals > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .cel-totals b { display: block; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .cel-totals small { font-size: 11px; color: var(--muted); }
 .cel-next { margin-top: 12px; font-size: 14px; font-weight: 700; color: #ffd8a8; }
