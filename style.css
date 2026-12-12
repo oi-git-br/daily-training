@@ -126,30 +126,42 @@ h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
 .next-goal { margin-top: 12px; font-size: 14px; color: var(--muted); }
 .next-goal b { color: var(--text); font-weight: 800; font-variant-numeric: tabular-nums; }
 
-.menu-list { list-style: none; font-size: 19px; }
-.menu-list li { display: flex; justify-content: space-between; padding: 5px 0; }
+.menu-list { list-style: none; font-size: 18px; }
+.menu-list li { display: flex; justify-content: space-between; padding: 3px 0; }
 .menu-list li + li { border-top: 1px solid var(--line); }
 .menu-list b { font-weight: 800; white-space: nowrap; }
 .menu-list li { align-items: baseline; gap: 6px; }
+/* 種目の番号（①②③）。折り返したときは名前だけが番号の右にそろう */
+.menu-list li > span { position: relative; padding-left: 1.5em; }
+.menu-list em { position: absolute; left: 0; font-style: normal; color: var(--accent-text); font-weight: 700; }
 /* 長い名前（バイシクルクランチ）は、狭いときだけ「バイシクル／クランチ」の切れ目で折り返す */
 .menu-list i { font-style: normal; display: inline-block; white-space: nowrap; }
-.menu-list small { display: block; margin-top: -2px; font-size: 12px; color: var(--muted); }
-.menu-note { margin-top: 6px; font-size: 14px; color: var(--muted); }
-#screen-home { padding-top: 16px; }
-#screen-home .card { margin-top: 12px; padding: 14px 18px; }
-#screen-home .card:last-of-type { margin-bottom: 16px; }
+.menu-list small { display: block; margin-top: -3px; font-size: 12px; color: var(--muted); }
+/* ホームは下にスクロールしなくても全部見えるよう、余白を少し詰める */
+#screen-home { padding-top: 12px; }
+@media (max-width: 380px) { .menu-list { font-size: 17px; } }
+#screen-home .date { font-size: 26px; }
+#screen-home .date small { font-size: 17px; font-weight: 700; margin-right: 4px; color: var(--muted); }
+#screen-home .card { margin-top: 10px; padding: 12px 16px; }
+#screen-home .card:last-of-type { margin-bottom: 14px; }
+#screen-home .week-dots { margin-top: 6px; }
+#screen-home .dot { width: 34px; height: 34px; }
+#screen-home .dot-wrap { gap: 2px; }
+#screen-home .next-goal { margin-top: 8px; font-size: 13px; }
+#screen-home .week-note + .next-goal, #screen-home .next-goal + .best-line { margin-top: 2px; }
+#screen-home .rest-day, #screen-home .welcome { margin-top: 10px; }
 /* 「開始」は内容が多い日や文字が大きめでも、下のタブのすぐ上に必ず見えるようにする */
 .start-btn {
   position: sticky;
-  bottom: calc(var(--tab-h) + 12px + var(--safe-b));
+  bottom: calc(var(--tab-h) + 10px + var(--safe-b));
   z-index: 1;
   margin-top: auto;
-  /* 余った高さがあればボタンを大きくする（最大 200px） */
+  /* 余った高さがあれば少しだけ大きくする（最大 120px） */
   flex: 1 0 auto;
-  min-height: 92px;
-  max-height: 200px;
-  font-size: 40px;
-  box-shadow: 0 0 0 14px var(--bg);
+  min-height: 76px;
+  max-height: 120px;
+  font-size: 34px;
+  box-shadow: 0 0 0 10px var(--bg);
 }
 
 /* ===== 記録 ===== */
