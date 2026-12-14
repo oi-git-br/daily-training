@@ -1052,7 +1052,8 @@ function initVoice() {
   u.volume = 0;
   speechSynthesis.speak(u);
 }
-function speak(text, at = 0, { keep = false } = {}) {
+let lastUtter = null; // 読み終わりの知らせが確実に届くよう、読んでいる声をつかんでおく（スマホで消えてしまうことがあるため）
+function speak(text, at = 0, { keep = false, onstart = null, onend = null } = {}) {
   if (!hasVoice() || !settings.voice || !settings.sound) return;
   const go = () => {
     const u = new SpeechSynthesisUtterance(text);
@@ -1060,11 +1061,22 @@ function speak(text, at = 0, { keep = false } = {}) {
     const v = speechSynthesis.getVoices().find((x) => /^ja/i.test(x.lang));
     if (v) u.voice = v;
     u.rate = 1.05;
+    if (onstart) u.onstart = onstart;
+    if (onend) { u.onend = onend; u.onerror = onend; }
+    lastUtter = u;
     if (!keep) speechSynthesis.cancel(); // 前の案内が残っていたら切り替える
+    if (speechSynthesis.paused) speechSynthesis.resume();
     speechSynthesis.speak(u);
   };
   if (at > 0.005) setTimeout(go, at * 1000);
   else go();
+}
+// 声の一覧は後から届くので、開いたときに読み込みを始めておく。
+// 最初に画面に触れたときに一度だけ無音で読ませ、読み上げの準備をしておく（開始の声の出だしを早くするため）
+if (hasVoice()) {
+  speechSynthesis.getVoices();
+  speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices());
+  document.addEventListener('pointerdown', () => { if (!run) initVoice(); }, { once: true, capture: true });
 }
 function stopVoice() {
   if (hasVoice()) speechSynthesis.cancel();
@@ -1175,18 +1187,25 @@ function enterStep(idx, at, sayDelay = SAY_AFTER_END_MS) {
   run.enteredAt = Date.now();
 }
 
+// 開始を押したら、まず「開始まで、あと5秒」と読み、読み終わってから準備の5秒を数え始める。
+// スマホの読み上げは出だしが数秒遅れることがあるので、時間ではなく「読み終わった」の知らせで始める。
+// 声が出ない・知らせが来ないときも止まったままにならないよう、待つ時間に上限をつける
+const PREP_VOICE_START_MAX_MS = 5000; // 押してから声が出始めるまで、これ以上は待たない
+const PREP_VOICE_END_MAX_MS = 6000;   // 声が出始めてから読み終わるまで、これ以上は待たない
+const PREP_AFTER_VOICE_MS = 300;      // 読み終わってから最初の「ピッ」までの間
+
 function startTraining() {
   initAudio();
   startKeepAlive();
   const now = Date.now();
   const steps = buildSteps();
-  // 準備の「5秒前」は、開始を押した瞬間に読ませる（予約すると、スマホによっては声が遅れて0秒ごろに出てしまうため）
-  if (steps[0].say5 && settings.voice && settings.sound) speak(steps[0].say5, 0, { keep: true });
-  else initVoice();
+  const voiceFirst = !!(steps[0].say5 && settings.voice && settings.sound && hasVoice());
+  if (!voiceFirst) initVoice();
   run = {
     steps,
     idx: 0,
-    stepStart: now, // 押した瞬間から準備カウントを始める（「開始まで、あと5秒」と読む）
+    stepStart: now, // 声がないときは、押した瞬間から準備カウントを始める
+    waitVoice: voiceFirst, // true の間は、声を待っていてカウントを始めていない
     cueIdx: 0,
     sayDelay: 0,
     enteredAt: now,
@@ -1201,7 +1220,32 @@ function startTraining() {
   show('screen-training');
   clearInterval(timerId);
   timerId = setInterval(tick, TICK_MS);
+  if (voiceFirst) sayThenCount(steps[0].say5);
   tick();
+}
+
+// 準備の声を読み、読み終わったらカウントを始める
+function sayThenCount(text) {
+  const me = run;
+  let timer = null;
+  const begin = (delay) => {
+    clearTimeout(timer);
+    if (run !== me || !run.waitVoice) return; // 中止・一時停止したあとは何もしない
+    run.waitVoice = false;
+    run.prepAfterVoice = true;
+    run.stepStart = Date.now() + delay;
+    run.cueIdx = 0;
+    tick();
+  };
+  timer = setTimeout(() => { if (run === me && run.waitVoice) { stopVoice(); begin(0); } }, PREP_VOICE_START_MAX_MS); // 声が出ないときは声なしで始める
+  speak(text, 0, {
+    keep: true,
+    onstart: () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => begin(0), PREP_VOICE_END_MAX_MS);
+    },
+    onend: () => begin(PREP_AFTER_VOICE_MS),
+  });
 }
 
 // 合図の一覧（時刻の順）：
@@ -1216,12 +1260,12 @@ function cuesOf(step, stepStart) {
     const endAt = stepStart + step.dur * 1000;
     if (voice && step.sayHalf && step.dur >= 40) cues.push({ at: stepStart + step.dur * 500, kind: 'say', text: step.sayHalf });
     if (voice && step.say10 && step.dur >= 20) cues.push({ at: endAt - 10000, kind: 'say', text: step.say10 });
-    const say5 = voice && step.say5 && step.dur >= (step.type === 'prep' ? 5 : 10);
-    if (say5 && step.type !== 'prep') cues.push({ at: endAt - 5000 - SAY5_LEAD_MS, kind: 'say', text: step.say5 });
+    const say5 = voice && step.say5 && step.dur >= 10 && step.type !== 'prep';
+    if (say5) cues.push({ at: endAt - 5000 - SAY5_LEAD_MS, kind: 'say', text: step.say5 });
     for (let s = Math.min(COUNTDOWN_SEC, step.dur); s >= 1; s--) {
       if (say5 && s === 5) continue;
-      // 準備は押した瞬間が5秒。5秒の「ピッ」は鳴らさず、声があるときは4秒も声と重ならないよう鳴らさない
-      if (step.type === 'prep' && (s === step.dur || (say5 && s === step.dur - 1))) continue;
+      // 準備：声を読み終えてから始めたときは最初から「ピッ」を鳴らす。声なしで押した瞬間に始めたときは、最初の1つは鳴らさない
+      if (step.type === 'prep' && s === step.dur && !run.prepAfterVoice) continue;
       cues.push({ at: endAt - s * 1000, kind: 'pip' });
     }
     if (step.type !== 'plank') cues.push({ at: endAt, kind: 'end' });
@@ -1245,7 +1289,9 @@ function scheduleCues(now) {
 
 function tick() {
   if (!run) return;
-  if (!run.pausedAt) {
+  if (run.waitVoice && !run.pausedAt) run.stepStart = Date.now(); // 声を待つ間は「5秒」のまま
+  else if (run.stepStart > Date.now() && !run.pausedAt) { renderTraining(); return; } // 読み終わり直後の小さな間
+  else if (!run.pausedAt) {
     const now = Date.now();
     let missedEnd = false;
     // カウントダウンが0になったら次へ。画面を離れていた間に終わった分もまとめて進める
@@ -1350,6 +1396,7 @@ function togglePause() {
     resume();
   } else {
     run.pausedAt = Date.now();
+    if (run.waitVoice) { run.waitVoice = false; run.stepStart = run.pausedAt; } // 再開したら声なしで5秒から数える
     stopVoice();
     renderTraining();
   }
