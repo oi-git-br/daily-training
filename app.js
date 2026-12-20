@@ -530,6 +530,7 @@ function monthStats(records, y, m) {
 
 // メダルの色：日数が大きいほど豪華に
 const MEDALS = [
+  { min: 1000, cls: 'platinum', name: 'レジェンド', msg: '1000日続けた、伝説の記録です！' },
   { min: 100, cls: 'platinum', name: 'プラチナ', msg: 'ここまで続く人はなかなかいません！' },
   { min: 30,  cls: 'gold',     name: 'ゴールド', msg: 'すっかり習慣になりました。すごい！' },
   { min: 7,   cls: 'silver',   name: 'シルバー', msg: '習慣になってきました！この調子！' },
