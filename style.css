@@ -570,6 +570,24 @@ h2.section + .card { margin-top: 8px; }
 }
 .medal .disc b { font-size: 40px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .medal .disc small { margin: 12px 0 0 1px; font-size: 15px; font-weight: 800; }
+/* メダルの種類（ブロンズなど）を数字の下に小さく */
+.medal .disc { padding-bottom: 14px; box-sizing: border-box; }
+.medal .disc .kind {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 21px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: .04em;
+  text-align: center;
+  white-space: nowrap;
+  opacity: .85;
+}
+.medal.sm .disc { padding-bottom: 8px; }
+.medal.sm .disc .kind { bottom: 9px; font-size: 8px; letter-spacing: 0; }
 .medal.sm .ribbon { width: 34px; height: 22px; }
 .medal.sm .disc {
   width: 56px;

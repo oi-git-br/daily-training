@@ -766,12 +766,15 @@ function renderTotals(records) {
 }
 
 // メダルの棚：設定したお祝いの日数ごとに、取ったメダルと取った日。まだのものは「あと◯日」
-function badgeHTML(num, unit, cls) {
+// kind はメダルの中に小さく出す種類の名前（ブロンズ・シルバーなど）
+function badgeHTML(num, unit, cls, kind) {
   const wide = num.length >= 4 ? ' wide' : '';
-  return `<span class="medal ${cls}${wide}"><span class="ribbon"></span><span class="disc"><b>${num}</b><small>${unit}</small></span></span>`;
+  return `<span class="medal ${cls}${wide}"><span class="ribbon"></span>` +
+    `<span class="disc"><b>${num}</b><small>${unit}</small><i class="kind">${kind}</i></span></span>`;
 }
 function medalHTML(days, extraCls = '') {
-  return badgeHTML(String(days), '日', `${medalOf(days).cls} ${extraCls}`.trim());
+  const isBest = extraCls.split(' ').includes('best');
+  return badgeHTML(String(days), '日', `${medalOf(days).cls} ${extraCls}`.trim(), isBest ? '自己ベスト' : medalOf(days).name);
 }
 function renderMedalShelf(records) {
   const hist = streakHistory(records);
@@ -1587,7 +1590,7 @@ function weekCel(count) {
   return {
     cls: 'week',
     kicker: 'パーフェクトウィーク！',
-    medal: badgeHTML(String(count), '回目', 'week'),
+    medal: badgeHTML(String(count), '回目', 'week', 'パーフェクト'),
     heading: '<b>6</b>日 すべて完了！',
     tag: '月〜土をやり切りました',
     msg: count === 1 ? 'はじめてのパーフェクトウィーク！\n最高の1週間です。' : `${count}回目のパーフェクトウィーク！\n最高の1週間です。`,
@@ -1605,7 +1608,7 @@ function totalCel(g, totals) {
   return {
     cls: 'total',
     kicker: '累計達成！',
-    medal: badgeHTML(L.num, L.unit, 'total'),
+    medal: badgeHTML(L.num, L.unit, 'total', '累計'),
     heading: `${g.name}<br><b>${L.big}</b>${L.unit} 突破！`,
     tag: '連続が途切れても減らない記録',
     msg: g.msg,
