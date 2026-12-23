@@ -1,13 +1,16 @@
 // オフラインでも起動できるように、アプリのファイルをスマホに保存しておく。
 // 電波があるときは最新版を取りに行き（3秒で返事がなければ保存版を使う）、
 // 機内モードなどで取れないときは保存しておいたものを使う。
-const CACHE = 'daily-training-v23';
+const CACHE = 'daily-training-v24';
 const FILES = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './manifest.webmanifest',
+  './pt/',
+  './pt/pt.js',
+  './pt/manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

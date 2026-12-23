@@ -140,6 +140,7 @@
       </div>
     </div>
 
+    <div id="push-block">
     <h2 class="section">② 腕立て伏せ</h2>
     <div class="card list">
       <div class="row">
@@ -174,6 +175,8 @@
           <button class="step-btn" data-dir="1" aria-label="増やす">＋</button>
         </div>
       </div>
+    </div>
+
     </div>
 
     <div id="crunch-block">
@@ -259,7 +262,7 @@
 
     <h2 class="section">記録の保存</h2>
     <div class="card list">
-      <div class="row"><button class="sheet-open" data-sheet="sheet-sync">記録の自動保存<span aria-hidden="true">›</span></button></div>
+      <div class="row" id="sync-row"><button class="sheet-open" data-sheet="sheet-sync">記録の自動保存<span aria-hidden="true">›</span></button></div>
       <div class="row"><button class="sheet-open" data-sheet="sheet-data">データ（バックアップ）<span aria-hidden="true">›</span></button></div>
     </div>
     <input type="file" id="import-file" accept="application/json,.json" hidden>
