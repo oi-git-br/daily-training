@@ -361,6 +361,14 @@ function recordDurationSec(r) {
   const sec = Math.round((new Date(r.finishedAt) - new Date(r.startedAt)) / 1000);
   return Number.isFinite(sec) && sec >= 0 ? sec : null;
 }
+// 履歴に出す終わった時刻（24時間形式）。日付をまたいだら「翌」を付ける。分からないときは空
+function finishedTimeLabel(r) {
+  const m = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)/.exec(r.finishedAt);
+  if (!m) return '';
+  // 2026-12-05〜08 は消えた記録をあとから入れ直したもので、7:00〜7:06 は仮の時刻なので出さない
+  if (r.date <= '2026-12-08' && r.startedAt === `${r.date}T07:00:00` && r.finishedAt === `${r.date}T07:06:30`) return '';
+  return `${m[1] > r.date ? '翌' : ''}${m[2]}:${m[3]}`;
+}
 function setThemeColor(color) {
   document.querySelector('meta[name="theme-color"]').setAttribute('content', color);
 }
@@ -802,8 +810,9 @@ function renderHistory(records) {
   }
   $('history').innerHTML = list.map((r) => {
     const dur = recordDurationSec(r);
+    const time = finishedTimeLabel(r);
     return (
-      `<li><span>${dayLabel(parseYmd(r.date))}${r.extra ? '<span class="tag">追加分</span>' : ''}</span>` +
+      `<li><span class="h-left"><span>${dayLabel(parseYmd(r.date))}</span>${time ? `<span class="h-time">${time}</span>` : ''}${r.extra ? '<span class="tag">追加分</span>' : ''}</span>` +
       `<span class="h-right"><span>${dur === null ? '—' : fmtDuration(dur)}</span>` +
       `<span class="status ${r.status}">${r.status === 'done' ? '完了' : '途中'}</span></span></li>`
     );
