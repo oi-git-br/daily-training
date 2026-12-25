@@ -1280,6 +1280,10 @@ const PREP_VOICE_END_MAX_MS = 6000;   // 声が出始めてから読み終わる
 const PREP_AFTER_VOICE_MS = 300;      // 読み終わってから最初の「ピッ」までの間
 
 function startTraining() {
+  // 今日もう完了しているときは、ポケットの中などで押してしまっても始まらないように確かめる
+  const todayRec = loadRecords()[ymd(new Date())];
+  if (todayRec && todayRec.status === 'done'
+    && !confirm(tr('今日はもう完了しています。\nもう一度やりますか？', 'Você já treinou hoje.\nQuer treinar de novo?'))) return;
   initAudio();
   startKeepAlive();
   const now = Date.now();
