@@ -25,6 +25,7 @@ const PT_TEXT = {
   '実施日数': 'Dias de treino',
   'メダル': 'Medalhas',
   '履歴': 'Histórico',
+  'もっと見る': 'Ver mais',
   // 設定
   '設定': 'Ajustes',
   '① スクワット': '① Agachamento',

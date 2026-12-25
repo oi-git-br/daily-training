@@ -630,7 +630,10 @@ function show(screenId) {
   if (!inSession) setThemeColor(homeColor());
   window.scrollTo(0, 0);
   if (screenId === 'screen-home') renderHome();
-  if (screenId === 'screen-records') renderRecords();
+  if (screenId === 'screen-records') {
+    historyAll = false;
+    renderRecords();
+  }
   if (screenId === 'screen-settings') renderSettings();
 }
 
@@ -863,13 +866,18 @@ function renderMedalShelf(records) {
   }).join('');
 }
 
+// 履歴は最初は新しい順に30日分だけ出し、「もっと見る」で全部出す。記録タブを開き直すと30日分に戻る
+const HISTORY_FIRST = 30;
+let historyAll = false;
+
 function renderHistory(records) {
   const list = Object.values(records).sort((a, b) => (a.date < b.date ? 1 : -1));
+  $('history-more').hidden = historyAll || list.length <= HISTORY_FIRST;
   if (list.length === 0) {
     $('history').innerHTML = '<li class="empty">' + tr('まだ記録がありません', 'Ainda não há treinos') + '</li>';
     return;
   }
-  $('history').innerHTML = list.map((r) => {
+  $('history').innerHTML = (historyAll ? list : list.slice(0, HISTORY_FIRST)).map((r) => {
     const dur = recordDurationSec(r);
     const time = finishedTimeLabel(r);
     return (
@@ -1830,6 +1838,10 @@ $('month-sum').addEventListener('click', (e) => {
 });
 
 // 記録
+$('history-more').addEventListener('click', () => {
+  historyAll = true;
+  renderHistory(loadRecords());
+});
 $('cal-prev').addEventListener('click', () => {
   calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1);
   renderCalendar(loadRecords());
