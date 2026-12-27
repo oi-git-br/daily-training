@@ -25,7 +25,6 @@ const DEFAULTS = {
   pushSets: 2,            // 腕立て伏せのセット数
   pushRestSec: 30,        // 腕立て伏せのセット間の休憩
   restBeforePushSec: 60,  // 腕立て伏せ前の休憩（スクワットのあと）
-  crunchOn: false,        // バイシクルクランチをメニューに入れるか（2026-12 から一時お休み。設定で戻せる）
   crunchReps: 20,         // バイシクルクランチの回数（左右で数える）
   crunchSets: 2,          // バイシクルクランチのセット数
   crunchRestSec: 60,      // バイシクルクランチのセット間の休憩
@@ -105,7 +104,7 @@ function normalizeSettings(obj) {
   const s = { ...DEFAULTS, milestones: DEFAULTS.milestones.slice() };
   if (obj && typeof obj === 'object') {
     for (const k of Object.keys(LIMITS)) if (k in obj) s[k] = clampSetting(k, obj[k]);
-    for (const k of ['sound', 'vibrate', 'voice', 'lightTheme', 'bigText', 'confetti', 'crunchOn']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
+    for (const k of ['sound', 'vibrate', 'voice', 'lightTheme', 'bigText', 'confetti']) if (typeof obj[k] === 'boolean') s[k] = obj[k];
     if (ACCENTS.includes(obj.accent)) s.accent = obj.accent;
     if (Array.isArray(obj.milestones)) {
       const list = obj.milestones.slice();
@@ -115,7 +114,6 @@ function normalizeSettings(obj) {
     }
   }
   s.milestoneRev = MILESTONE_REV;
-  if (PT) s.crunchOn = false; // ポルトガル語版は2種目だけ
   return s;
 }
 const nextMilestone = (streak) => settings.milestones.find((m) => m > streak);
@@ -662,8 +660,8 @@ function renderHome() {
   const items = [
     tr(`<i>スクワット</i></span><b>${s.reps}回 × ${s.sets}セット</b>`, `<i>Agachamento</i></span><b>${s.sets} × ${fmtReps(s.reps)}</b>`),
   ];
-  if (!PT) items.push(`<i>腕立て伏せ</i></span><b>${s.pushReps}回 × ${s.pushSets}セット</b>`);
-  if (s.crunchOn) items.push(`<i>バイシクル</i><i>クランチ</i><small>左右で数えます</small></span><b>${s.crunchReps}回 × ${s.crunchSets}セット</b>`);
+  if (!PT) items.push(`<i>腕立て伏せ</i></span><b>${s.pushReps}回 × ${s.pushSets}セット</b>`,
+    `<i>バイシクル</i><i>クランチ</i><small>左右で数えます</small></span><b>${s.crunchReps}回 × ${s.crunchSets}セット</b>`);
   items.push(tr(`<i>プランク</i></span><b>${s.plankSec}秒</b>`, `<i>Prancha</i></span><b>${s.plankSec} s</b>`));
   $('menu-list').innerHTML = items.map((x, i) => `<li><span><em>${CIRCLED[i]}</em>${x}</li>`).join('');
 
@@ -903,30 +901,16 @@ function renderSettings() {
   $('set-voice').closest('.row').hidden = !hasVoice();
   $('set-light').checked = settings.lightTheme;
   $('set-confetti').checked = settings.confetti;
-  renderCrunchSetting();
   document.querySelectorAll('#set-accent [data-accent]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.accent === settings.accent)));
   document.querySelectorAll('#set-textsize [data-size]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.size === 'big') === settings.bigText)));
   renderMilestones();
   renderSync();
 }
 
-// バイシクルクランチ：オンならプランクの前（③）、オフなら「お休み」としてプランクの後ろに置く
-function renderCrunchSetting() {
-  if (PT) {
-    // ポルトガル語版は2種目だけ。使わない設定（腕立て伏せ・クランチ・自動保存）は出さない
-    for (const id of ['push-block', 'crunch-block', 'sync-row']) $(id).hidden = true;
-    for (const id of ['total-push', 'total-crunch']) $(id).parentElement.hidden = true;
-    return;
-  }
-  const on = settings.crunchOn;
-  $('set-crunch-on').checked = on;
-  document.querySelectorAll('.crunch-opt').forEach((el) => { el.hidden = !on; });
-  const crunch = $('crunch-block');
-  const plank = $('plank-block');
-  if (on) plank.before(crunch);
-  else plank.after(crunch);
-  $('crunch-head').textContent = on ? '③ バイシクルクランチ' : 'バイシクルクランチ（お休み中）';
-  $('plank-head').textContent = `${on ? '④' : '③'} プランク`;
+// ポルトガル語版は2種目だけ。使わない設定と累計（腕立て伏せ・クランチ・自動保存）は出さない
+function hideUnusedForPt() {
+  for (const id of ['push-block', 'crunch-block', 'sync-row']) $(id).hidden = true;
+  for (const id of ['total-push', 'total-crunch']) $(id).parentElement.hidden = true;
 }
 
 function renderMilestones() {
@@ -1230,8 +1214,8 @@ function buildSteps() {
       });
     }
   }
-  // バイシクルクランチ（床で仰向けに。左右で数える）。設定でオフの間はメニューに入れない
-  const cs = s.crunchOn ? s.crunchSets : 0;
+  // バイシクルクランチ（床で仰向けに。左右で数える。ポルトガル語版には無い）
+  const cs = PT ? 0 : s.crunchSets;
   if (cs > 0) steps.push({
     type: 'rest', dur: s.restBeforeCrunchSec, title: '休憩', sub: `仰向けになる（次：バイシクルクランチ 1/${cs}）`,
     say: '休憩です。床で仰向けになりましょう', say10: 'あと10秒。次はバイシクルクランチです', say5: '5秒前',
@@ -1894,12 +1878,6 @@ $('set-textsize').addEventListener('click', (e) => {
   renderSettings();
 });
 $('set-confetti').addEventListener('change', (e) => { settings.confetti = e.target.checked; saveSettings(); });
-$('set-crunch-on').addEventListener('change', (e) => {
-  settings.crunchOn = e.target.checked;
-  saveSettings();
-  renderCrunchSetting();
-  renderHome();
-});
 $('btn-try-signal').addEventListener('click', () => {
   initAudio();
   signal('end');
@@ -2003,7 +1981,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-if (PT) renderCrunchSetting(); // 使わない種目を最初から隠す
+if (PT) hideUnusedForPt();
 show('screen-home');
 
 // 開いたときと電波が戻ったときに、GitHub と記録を合わせる（消えていた記録もここで戻る）
