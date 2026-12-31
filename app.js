@@ -56,7 +56,7 @@ const LIMITS = {
   pushSets:           { min: 1,  max: 10,  step: 1, unit: 'セット' },
   pushRestSec:        { min: 15, max: 120, step: 5, unit: '秒' },
   restBeforePushSec:  { min: 30, max: 120, step: 5, unit: '秒' },
-  crunchReps:         { min: 2,  max: 60,  step: 2, unit: '回' },
+  crunchReps:         { min: 2,  max: 60,  step: 1, unit: '回' },
   crunchSets:         { min: 1,  max: 10,  step: 1, unit: 'セット' },
   crunchRestSec:      { min: 30, max: 120, step: 5, unit: '秒' },
   restBeforeCrunchSec: { min: 30, max: 120, step: 5, unit: '秒' },
@@ -137,7 +137,13 @@ function loadSettings() {
 }
 function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  saveUi({ settingsAt: new Date().toISOString() }); // 自動保存で、新しいほうの設定を選ぶための時刻
+  // 続けて押している間は待ち、落ち着いたら GitHub にも保存する
+  clearTimeout(settingsSyncId);
+  settingsSyncId = setTimeout(syncNow, SETTINGS_SYNC_WAIT_MS);
 }
+const SETTINGS_SYNC_WAIT_MS = 3000;
+let settingsSyncId = null;
 let settings = loadSettings();
 applyTheme();
 
@@ -183,7 +189,8 @@ function saveRecord(rec) {
 /* =========================================================
    記録の自動保存（GitHub の非公開の保管場所）
    トレーニングが終わるたびに、端末の記録と GitHub の記録を合わせて両方に保存する。
-   Chrome のデータを消しても、合言葉（トークン）を入れ直せば GitHub から記録が戻る。
+   設定も、変えたあとに同じファイルへ保存する。
+   Chrome のデータを消しても、合言葉（トークン）を入れ直せば GitHub から記録と設定が戻る。
    ========================================================= */
 const SYNC_REPO = 'oi-git-br/daily-training-notes';
 const SYNC_PATH = 'dev/training-records.json';
@@ -245,26 +252,46 @@ async function ghRead(token) {
     // ファイルが無いのか、保管場所に入れないのかを見分ける
     const repo = await syncFetch(`https://api.github.com/repos/${SYNC_REPO}`, { headers: syncHeaders(token) });
     if (!repo.ok) throw syncFail(repo.status);
-    return { sha: null, records: {} };
+    return { sha: null, records: {}, settings: null, settingsAt: '' };
   }
   if (!res.ok) throw syncFail(res.status);
   const j = await res.json();
   const bin = atob(String(j.content || '').replace(/\s/g, ''));
   const text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
   let list = [];
+  let remoteSettings = null; // 設定も保存するようになる前のファイルには無い
+  let settingsAt = '';
   try {
     const data = JSON.parse(text);
+    if (data && data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings)) {
+      remoteSettings = normalizeSettings(data.settings);
+      settingsAt = String(data.settingsAt || '');
+    }
     list = Array.isArray(data) ? data : (data && data.records) || [];
   } catch {
     list = [];
   }
   const records = {};
   (Array.isArray(list) ? list : []).filter(isValidRecord).forEach((r) => { records[r.date] = cleanRecord(r); });
-  return { sha: j.sha, records };
+  return { sha: j.sha, records, settings: remoteSettings, settingsAt };
 }
-// GitHub に記録を書く。ほかで先に書き換えられていたら false
-async function ghWrite(token, records, sha) {
-  const data = { app: 'daily-training', version: 1, savedAt: localISO(new Date()), records: Object.values(records) };
+// GitHub の設定を使うか。この端末の設定をまだ一度も保存していない（データが消えたあとなど）か、GitHub のほうが新しいとき
+function useRemoteSettings(remote) {
+  const ui = loadUi();
+  return !!remote.settings && (!ui.settingsSynced || remote.settingsAt > (ui.settingsAt || ''));
+}
+// GitHub の設定を端末に入れる。中身が変わったら true
+function adoptSettings(remote) {
+  const changed = JSON.stringify(remote.settings) !== JSON.stringify(settings);
+  settings = remote.settings;
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  saveUi({ settingsAt: remote.settingsAt, settingsSynced: true });
+  applyTheme();
+  return changed;
+}
+// GitHub に記録と設定を書く。ほかで先に書き換えられていたら false
+async function ghWrite(token, records, sha, settingsNow, settingsAt) {
+  const data = { app: 'daily-training', version: 1, savedAt: localISO(new Date()), settingsAt, settings: settingsNow, records: Object.values(records) };
   const bytes = new TextEncoder().encode(JSON.stringify(data, null, 1));
   let bin = '';
   bytes.forEach((b) => { bin += String.fromCharCode(b); });
@@ -286,6 +313,7 @@ function syncNow() {
 async function doSync() {
   const token = loadSync().token;
   saveSync({ pending: true });
+  let settingsBack = false;
   try {
     for (let i = 0; i < 3; i++) {
       const remote = await ghRead(token);
@@ -297,15 +325,23 @@ async function doSync() {
         saveRecords(merged);
         refreshAfterSync();
       }
-      if (remote.sha && JSON.stringify(merged) === JSON.stringify(sortedRecords(remote.records))) {
+      if (useRemoteSettings(remote) && adoptSettings(remote)) {
+        settingsBack = true;
+        refreshAfterSync();
+      }
+      const settingsText = JSON.stringify(settings);
+      if (remote.sha && JSON.stringify(remote.settings) === settingsText && JSON.stringify(merged) === JSON.stringify(sortedRecords(remote.records))) {
         saveSync({ pending: false, replace: false, lastAt: localISO(new Date()), error: '' });
-        renderSync(restored);
+        renderSync(restored, settingsBack);
         return true;
       }
-      if (!(await ghWrite(token, merged, remote.sha))) continue; // 書いている間にほかで変わった：読み直す
+      const settingsAt = loadUi().settingsAt || new Date().toISOString();
+      if (!(await ghWrite(token, merged, remote.sha, JSON.parse(settingsText), settingsAt))) continue; // 書いている間にほかで変わった：読み直す
+      saveUi({ settingsAt: loadUi().settingsAt || settingsAt, settingsSynced: true });
+      if (JSON.stringify(settings) !== settingsText) continue; // 書いている間に設定が変わった
       if (JSON.stringify(sortedRecords(loadRecords())) !== JSON.stringify(merged)) continue; // 書いている間に端末の記録が増えた
       saveSync({ pending: false, replace: false, lastAt: localISO(new Date()), error: '' });
-      renderSync(restored);
+      renderSync(restored, settingsBack);
       return true;
     }
     throw new SyncError('うまく保存できませんでした。あとでもう一度保存します。');
@@ -318,8 +354,10 @@ async function doSync() {
 // GitHub から記録が戻ったら、表示を作り直す（トレーニング中は触らない）
 function refreshAfterSync() {
   if (run) return;
+  if (!$('screen-done').classList.contains('active')) setThemeColor(homeColor());
   if ($('screen-home').classList.contains('active')) renderHome();
   if ($('screen-records').classList.contains('active')) renderRecords();
+  if ($('screen-settings').classList.contains('active')) renderSettings();
 }
 function isValidRecord(r) {
   return !!r && typeof r === 'object' &&
@@ -939,8 +977,8 @@ function addMilestone() {
   $('ms-msg').textContent = msg;
 }
 
-// 設定の「記録の自動保存」の表示。restored … GitHub から戻った日数
-function renderSync(restored = 0) {
+// 設定の「記録の自動保存」の表示。restored … GitHub から戻った日数、settingsBack … 設定も戻ったか
+function renderSync(restored = 0, settingsBack = false) {
   const s = loadSync();
   $('sync-off').hidden = !!s.token;
   $('sync-on').hidden = !s.token;
@@ -954,7 +992,8 @@ function renderSync(restored = 0) {
   }
   $('sync-status').textContent = text;
   $('sync-msg').textContent = s.error || '';
-  if (restored > 0) $('sync-info').textContent = `GitHub から ${restored}日分の記録を戻しました。`;
+  const back = [restored > 0 ? `${restored}日分の記録` : '', settingsBack ? '設定' : ''].filter(Boolean).join('と');
+  if (back) $('sync-info').textContent = `GitHub から ${back}を戻しました。`;
 }
 
 async function startSync() {
@@ -1595,30 +1634,38 @@ function renderDone(record, totalSec) {
    2週間（日曜を除く12日）すべて完了したら、回数か秒数を少し上げるか聞く。
    答えたら（今のままでも）次は2週間後。勝手には変えない */
 const LEVELUP_DAYS = 14;
-function levelUpReady(records, today = new Date()) {
+// 上げられる種目。did … その日の記録でその種目をやっていたか（始めて2週間たっていない種目はまだ聞かない）
+const LEVELUPS = [
+  { key: 'reps', step: 1, name: tr('スクワット', 'Agachamento'), did: (r) => r.squat.length > 0 },
+  { key: 'pushReps', step: 1, name: '腕立て伏せ', did: (r) => pushOf(r).length > 0, jaOnly: true },
+  { key: 'crunchReps', step: 1, name: 'クランチ', did: (r) => crunchOf(r).length > 0, jaOnly: true },
+  { key: 'plankSec', step: 5, name: tr('プランク', 'Prancha'), did: (r) => !!r.plank && r.plank.sec > 0 },
+].filter((x) => !PT || !x.jaOnly);
+// 今聞いてよい種目の一覧（まだ聞く時期でなければ空）
+function levelUpOptions(records, today = new Date()) {
   const ui = loadUi();
   const t0 = startOfDay(today);
-  if (ui.levelUpAt && Math.round((t0 - parseYmd(ui.levelUpAt)) / 86400000) < LEVELUP_DAYS) return false;
-  if (settings.reps >= LIMITS.reps.max && settings.plankSec >= LIMITS.plankSec.max) return false;
+  if (ui.levelUpAt && Math.round((t0 - parseYmd(ui.levelUpAt)) / 86400000) < LEVELUP_DAYS) return [];
+  const recs = [];
   for (let i = 0; i < LEVELUP_DAYS; i++) {
     const d = addDays(t0, -i);
     if (d.getDay() === 0) continue;
     const r = records[ymd(d)];
-    if (!r || r.status !== 'done') return false;
+    if (!r || r.status !== 'done') return [];
+    recs.push(r);
   }
-  return true;
+  return LEVELUPS.filter((x) => settings[x.key] < LIMITS[x.key].max && recs.every(x.did));
 }
 function renderLevelUp(records) {
   const box = $('levelup');
-  if (!levelUpReady(records)) { box.hidden = true; return; }
-  const s = settings;
-  const btns = [];
-  if (s.reps < LIMITS.reps.max) btns.push(`<button class="lu-btn" data-lu="reps">${tr('スクワット', 'Agachamento')}<br><b>${s.reps}→${s.reps + 1}${tr('回', ' reps')}</b></button>`);
-  if (s.plankSec < LIMITS.plankSec.max) btns.push(`<button class="lu-btn" data-lu="plankSec">${tr('プランク', 'Prancha')}<br><b>${s.plankSec}→${s.plankSec + 5}${tr('秒', ' s')}</b></button>`);
+  const list = levelUpOptions(records);
+  if (list.length === 0) { box.hidden = true; return; }
+  const unit = (x) => (x.key === 'plankSec' ? tr('秒', ' s') : tr('回', ' reps'));
+  const btns = list.map((x) => `<button class="lu-btn" data-lu="${x.key}">${x.name}<br><b>${settings[x.key]}→${clampSetting(x.key, settings[x.key] + x.step)}${unit(x)}</b></button>`);
   box.innerHTML =
     `<p class="lu-title">${tr('2週間ずっと完了！', '2 semanas completas!')}</p>` +
     `<p class="lu-text">${tr('体が慣れてきました。少し上げてみませんか？', 'Seu corpo já se acostumou. Que tal aumentar um pouco?')}</p>` +
-    `<div class="lu-btns">${btns.join('')}</div>` +
+    `<div class="lu-btns${btns.length === 4 ? ' four' : ''}">${btns.join('')}</div>` +
     `<button class="lu-keep" data-lu="keep">${tr('今のままでいい', 'Deixar como está')}</button>`;
   box.hidden = false;
 }
@@ -1632,10 +1679,12 @@ function onLevelUp(e) {
     box.innerHTML = `<p class="lu-text">${tr('わかりました。今のメニューで続けましょう。また2週間後に聞きますね。', 'Combinado! Vamos manter o treino atual. Pergunto de novo daqui a 2 semanas.')}</p>`;
     return;
   }
-  const step = kind === 'reps' ? 1 : 5;
-  settings[kind] = clampSetting(kind, settings[kind] + step);
+  const up = LEVELUPS.find((x) => x.key === kind);
+  settings[kind] = clampSetting(kind, settings[kind] + up.step);
   saveSettings();
-  const what = kind === 'reps' ? tr(`スクワット ${settings.reps}回`, `agachamento: ${fmtReps(settings.reps)}`) : tr(`プランク ${settings.plankSec}秒`, `prancha: ${settings.plankSec} s`);
+  const what = PT
+    ? (kind === 'reps' ? `agachamento: ${fmtReps(settings.reps)}` : `prancha: ${settings.plankSec} s`)
+    : `${up.name} ${settings[kind]}${LIMITS[kind].unit}`;
   box.innerHTML = PT
     ? `<p class="lu-title">Subiu de nível!</p><p class="lu-text">A partir do próximo treino, <b>${what}</b>. Se ficar pesado, dá para voltar em Ajustes.</p>`
     : `<p class="lu-title">レベルアップ！</p><p class="lu-text">次回から <b>${what}</b> になります。きつければ設定でいつでも戻せます。</p>`;
