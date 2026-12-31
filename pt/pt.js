@@ -76,7 +76,7 @@ const PT_TEXT = {
   '記録を書き出す（バックアップ）': 'Salvar backup',
   'バックアップから読み込む': 'Restaurar backup',
   '記録をすべて消す': 'Apagar todos os treinos',
-  '記録はこのスマホの中と、自動保存を始めた場合は GitHub の非公開の保管場所にだけ保存されます。':
+  '記録と設定はこのスマホの中と、自動保存を始めた場合は GitHub の非公開の保管場所にだけ保存されます。':
     'Seus treinos ficam só neste celular. Se você apagar os dados do site no Chrome, eles somem; por isso, salve um backup de vez em quando.',
   // トレーニング中・完了
   '一時停止': 'Pausar',

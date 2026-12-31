@@ -763,6 +763,7 @@ h2.section + .card { margin-top: 8px; }
 .lu-title { font-size: 18px; font-weight: 800; }
 .lu-text { margin-top: 2px; font-size: 14px; }
 .lu-btns { display: flex; gap: 8px; margin-top: 10px; }
+.lu-btns.four { display: grid; grid-template-columns: 1fr 1fr; }
 .lu-btn {
   flex: 1;
   padding: 8px 4px;
