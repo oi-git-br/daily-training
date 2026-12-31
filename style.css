@@ -134,7 +134,7 @@ h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
 /* 種目の番号（①②③）。折り返したときは名前だけが番号の右にそろう */
 .menu-list li > span { position: relative; padding-left: 1.5em; }
 .menu-list em { position: absolute; left: 0; font-style: normal; color: var(--accent-text); font-weight: 700; }
-/* 長い名前（バイシクルクランチ）は、狭いときだけ「バイシクル／クランチ」の切れ目で折り返す */
+/* 種目の名前は途中で折り返さない */
 .menu-list i { font-style: normal; display: inline-block; white-space: nowrap; }
 .menu-list small { display: block; margin-top: -3px; font-size: 12px; color: var(--muted); }
 /* ホームは下にスクロールしなくても全部見えるよう、余白を少し詰める */
