@@ -25,7 +25,7 @@ const DEFAULTS = {
   pushSets: 2,            // 腕立て伏せのセット数
   pushRestSec: 30,        // 腕立て伏せのセット間の休憩
   restBeforePushSec: 60,  // 腕立て伏せ前の休憩（スクワットのあと）
-  crunchReps: 20,         // クランチの回数（左右で数える）
+  crunchReps: 20,         // クランチの回数
   crunchSets: 2,          // クランチのセット数
   crunchRestSec: 60,      // クランチのセット間の休憩
   restBeforeCrunchSec: 60, // クランチ前の休憩（仰向けになる）
@@ -661,7 +661,7 @@ function renderHome() {
     tr(`<i>スクワット</i></span><b>${s.reps}回 × ${s.sets}セット</b>`, `<i>Agachamento</i></span><b>${s.sets} × ${fmtReps(s.reps)}</b>`),
   ];
   if (!PT) items.push(`<i>腕立て伏せ</i></span><b>${s.pushReps}回 × ${s.pushSets}セット</b>`,
-    `<i>クランチ</i><small>左右で数えます</small></span><b>${s.crunchReps}回 × ${s.crunchSets}セット</b>`);
+    `<i>クランチ</i></span><b>${s.crunchReps}回 × ${s.crunchSets}セット</b>`);
   items.push(tr(`<i>プランク</i></span><b>${s.plankSec}秒</b>`, `<i>Prancha</i></span><b>${s.plankSec} s</b>`));
   $('menu-list').innerHTML = items.map((x, i) => `<li><span><em>${CIRCLED[i]}</em>${x}</li>`).join('');
 
@@ -1214,7 +1214,7 @@ function buildSteps() {
       });
     }
   }
-  // クランチ（床で仰向けに。左右で数える。ポルトガル語版には無い）
+  // クランチ（床で仰向けに。ポルトガル語版には無い）
   const cs = PT ? 0 : s.crunchSets;
   if (cs > 0) steps.push({
     type: 'rest', dur: s.restBeforeCrunchSec, title: '休憩', sub: `仰向けになる（次：クランチ 1/${cs}）`,
@@ -1222,8 +1222,8 @@ function buildSteps() {
   });
   for (let i = 1; i <= cs; i++) {
     steps.push({
-      type: 'crunch', reps: s.crunchReps, title: `クランチ ${i}/${cs}`, sub: `左右で${s.crunchReps}回`,
-      say: cs > 1 ? `クランチ、${i}セット目。左右で${s.crunchReps}回` : `クランチ、左右で${s.crunchReps}回`,
+      type: 'crunch', reps: s.crunchReps, title: `クランチ ${i}/${cs}`, sub: `${s.crunchReps}回`,
+      say: cs > 1 ? `クランチ、${i}セット目。${s.crunchReps}回` : `クランチ、${s.crunchReps}回`,
     });
     if (i < cs) {
       steps.push({
